@@ -241,6 +241,8 @@ internal object AmapTransitShare {
     fun walkIslandUp(): Boolean =
         !simulating && walkIslandAt != 0L && SystemClock.uptimeMillis() - walkIslandAt < WALK_ISLAND_STALE_MS
 
+    fun isSimulating(): Boolean = simulating
+
     /** 高德's walking navigation of a walk of this trip is running (its channel 101). */
     private fun walkNaviUp(): Boolean =
         walkMsg != null && SystemClock.uptimeMillis() - walkMsgAt < WALK_NAVI_STALE_MS
@@ -536,8 +538,8 @@ internal object AmapTransitShare {
         val locGroup = locData?.optInt("groupIndex", -1) ?: -1
         val locType = locData?.optInt("groupType", -1) ?: -1
         val useGroupWalk = locData != null && (locGroup == at || locType == 0)
-        val groupDist = if (useGroupWalk) locData!!.optInt("groupRemainDistance", -1) else -1
-        val groupTime = if (useGroupWalk) locData!!.optInt("groupRemainTime", -1) else -1
+        val groupDist = if (useGroupWalk) locData.optInt("groupRemainDistance", -1) else -1
+        val groupTime = if (useGroupWalk) locData.optInt("groupRemainTime", -1) else -1
         val entity = AmapTransitEntity.build(plan, caps, legCard, shown, status, info,
             if (plan == null) AmapTransitEntity.Fallback(ArrayList(milestones.seen), milestones.boardRemain)
             else null, exit, if (nearby) "" else AmapTransitEntity.sentence(legCard), tripId, walkNavi,
@@ -589,7 +591,7 @@ internal object AmapTransitShare {
         val group = live?.optJSONObject("locationData")?.optInt("groupIndex", -1) ?: -1
         val where = if (group == at) live?.optJSONObject("arriveRemind") else null
         val sameCard = c != null && index(c) == at
-        val loc = if (sameCard) c!!.optJSONObject("location") else null
+        val loc = if (sameCard) c.optJSONObject("location") else null
         val bus = !subway(caps, at, plan)
         val cardCount = loc?.optInt("remainStations", -1) ?: -1
         val liveCount = where?.optInt("remainStopNum", -1) ?: -1

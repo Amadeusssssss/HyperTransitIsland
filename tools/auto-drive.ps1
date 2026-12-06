@@ -1,5 +1,5 @@
 param(
-    [string]$Device = "192.168.31.206:32779",
+    [string]$Device = "",
     [double]$StepMeters = 45.0,
     [int]$IntervalMs = 700,
     [string]$CaptureFile = "",
@@ -12,7 +12,16 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
 $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 if (-not (Test-Path $adb)) { throw "adb not found at $adb" }
 
-& $adb connect $Device | Out-Null
+if ([string]::IsNullOrWhiteSpace($Device)) {
+    $devices = @(& $adb devices | Select-String -Pattern '^([^\s]+)\s+device$' | ForEach-Object { $_.Matches.Groups[1].Value })
+    if ($devices.Count -eq 1) {
+        $Device = $devices[0]
+    } else {
+        throw "Pass -Device <serial_or_ip:port> (connected devices: $($devices.Count))"
+    }
+} elseif ($Device -match ':') {
+    & $adb connect $Device | Out-Null
+}
 
 function Invoke-Adb {
     param([string[]]$CmdArgs)
@@ -55,6 +64,17 @@ function Get-DistanceMeters {
     $a = [Math]::Sin($dp / 2) * [Math]::Sin($dp / 2) +
         [Math]::Cos($p1) * [Math]::Cos($p2) * [Math]::Sin($dl / 2) * [Math]::Sin($dl / 2)
     return 2.0 * $r * [Math]::Asin([Math]::Min(1.0, [Math]::Sqrt($a)))
+}
+
+function Get-BearingDegrees {
+    param([double]$Lon1, [double]$Lat1, [double]$Lon2, [double]$Lat2)
+    $p1 = $Lat1 * [Math]::PI / 180.0
+    $p2 = $Lat2 * [Math]::PI / 180.0
+    $dl = ($Lon2 - $Lon1) * [Math]::PI / 180.0
+    $y = [Math]::Sin($dl) * [Math]::Cos($p2)
+    $x = [Math]::Cos($p1) * [Math]::Sin($p2) - [Math]::Sin($p1) * [Math]::Cos($p2) * [Math]::Cos($dl)
+    $deg = ([Math]::Atan2($y, $x) * 180.0 / [Math]::PI + 360.0) % 360.0
+    return [Math]::Round($deg, 1)
 }
 
 function Add-Coord {
@@ -178,26 +198,37 @@ $route = Interpolate-Route $rawPts $StepMeters $MaxPoints
 Write-Host "Extracted $($rawPts.Count) plan anchors -> $($route.Count) WGS-84 GPS steps (interval=${IntervalMs}ms)"
 
 try {
-    Invoke-Adb @("shell", "am", "broadcast", "-a", "io.github.amadeusssssss.hypertransit.AMAP_PROBE", "-p", "com.autonavi.minimap", "--es", "transit", "mock_allow", "--ez", "on", "true") | Out-Null
-    Invoke-Adb @("shell", "appops", "set", "com.android.shell", "android:mock_location", "allow") | Out-Null
-    Invoke-Adb @("shell", "cmd", "location", "providers", "remove-test-provider", "gps") 2>$null | Out-Null
-    Invoke-Adb @("shell", "cmd", "location", "providers", "add-test-provider", "gps", "--supportsSpeed", "--supportsBearing") | Out-Null
-    Invoke-Adb @("shell", "cmd", "location", "providers", "set-test-provider-enabled", "gps", "true") | Out-Null
-
     for ($i = 0; $i -lt $route.Count; $i++) {
         $lon = [Math]::Round($route[$i][0], 6)
         $lat = [Math]::Round($route[$i][1], 6)
-        Invoke-Adb @("shell", "cmd", "location", "providers", "set-test-provider-location", "gps", "--location", "$lat,$lon", "--accuracy", "5") | Out-Null
-        if ($i % 10 -eq 0 -or $i -eq $route.Count - 1) {
+        $nextIdx = if ($i + 1 -lt $route.Count) { $i + 1 } else { $i }
+        $dist = if ($nextIdx -ne $i) {
+            Get-DistanceMeters $route[$i][0] $route[$i][1] $route[$nextIdx][0] $route[$nextIdx][1]
+        } else {
+            0.0
+        }
+        $speed = [Math]::Round([Math]::Min(22.0, [Math]::Max(2.0, $dist / ($IntervalMs / 1000.0))), 2)
+        $bearing = if ($nextIdx -ne $i) {
+            Get-BearingDegrees $route[$i][0] $route[$i][1] $route[$nextIdx][0] $route[$nextIdx][1]
+        } else {
+            0.0
+        }
+        $res = Invoke-Adb @(
+            "shell", "am", "broadcast", "-a", "io.github.amadeusssssss.hypertransit.AMAP_PROBE",
+            "-p", "com.autonavi.minimap", "--es", "transit", "mock_loc",
+            "--es", "lat", "$lat", "--es", "lon", "$lon",
+            "--es", "speed", "$speed", "--es", "bearing", "$bearing"
+        ) | Out-String
+        if ($i -eq 0) {
+            Write-Host "[1/$($route.Count)] -> $lat,$lon ($($res.Trim()))"
+        } elseif ($i % 10 -eq 0 -or $i -eq $route.Count - 1) {
             Write-Host ("[{0}/{1}] -> {2},{3}" -f ($i + 1), $route.Count, $lat, $lon)
         }
         Start-Sleep -Milliseconds $IntervalMs
     }
 } finally {
-    Write-Host "Cleaning up test GPS provider and disabling mock_allow..."
-    Invoke-Adb @("shell", "cmd", "location", "providers", "set-test-provider-enabled", "gps", "false") 2>$null | Out-Null
-    Invoke-Adb @("shell", "cmd", "location", "providers", "remove-test-provider", "gps") 2>$null | Out-Null
-    Invoke-Adb @("shell", "am", "broadcast", "-a", "io.github.amadeusssssss.hypertransit.AMAP_PROBE", "-p", "com.autonavi.minimap", "--es", "transit", "mock_allow", "--ez", "on", "false") | Out-Null
+    Write-Host "Clearing in-process mock location..."
+    Invoke-Adb @("shell", "am", "broadcast", "-a", "io.github.amadeusssssss.hypertransit.AMAP_PROBE", "-p", "com.autonavi.minimap", "--es", "transit", "mock_loc", "--ez", "clear", "true") | Out-Null
 }
 
 Write-Host "=== AMAP logs after auto-drive ==="

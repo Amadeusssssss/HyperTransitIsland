@@ -10,16 +10,31 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,10 +42,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import io.github.amadeusssssss.hypertransit.ui.TransitHeroAnimation
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +68,8 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -64,7 +93,7 @@ class MainActivity : ComponentActivity() {
     private var enabled by mutableStateOf(true)
     private var waitCountdown by mutableStateOf(false)
     private var takeoverHmc by mutableStateOf(true)
-    private var forwardHmc by mutableStateOf(true)
+    private var mockLocDebug by mutableStateOf(false)
 
     private var showcaseIndex by mutableIntStateOf(-1)
     private var showcaseTotal by mutableIntStateOf(0)
@@ -83,7 +112,7 @@ class MainActivity : ComponentActivity() {
                     enabled = prefs.getBoolean(TransitContract.KEY_ENABLED, true)
                     waitCountdown = prefs.getBoolean(TransitContract.KEY_WAIT_COUNTDOWN, false)
                     takeoverHmc = prefs.getBoolean(TransitContract.KEY_TAKEOVER_HMC, true)
-                    forwardHmc = prefs.getBoolean(TransitContract.KEY_FORWARD_HMC, true)
+                    mockLocDebug = prefs.getBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, false)
                 }
             }
         }
@@ -139,7 +168,7 @@ class MainActivity : ComponentActivity() {
                     enabled = enabled,
                     waitCountdown = waitCountdown,
                     takeoverHmc = takeoverHmc,
-                    forwardHmc = forwardHmc,
+                    mockLocDebug = mockLocDebug,
                     showcaseIndex = showcaseIndex,
                     showcaseTotal = showcaseTotal,
                     showcaseLabel = showcaseLabel,
@@ -159,9 +188,9 @@ class MainActivity : ComponentActivity() {
                         takeoverHmc = v
                         saveAndSync(TransitContract.KEY_TAKEOVER_HMC, v)
                     },
-                    onToggleForwardHmc = { v ->
-                        forwardHmc = v
-                        saveAndSync(TransitContract.KEY_FORWARD_HMC, v)
+                    onToggleMockLocDebug = { v ->
+                        mockLocDebug = v
+                        saveAndSync(TransitContract.KEY_MOCK_LOC_DEBUG, v)
                     },
                     onStepShowcase = { delta -> stepShowcase(delta) },
                     onStopShowcase = { stopShowcase() },
@@ -226,7 +255,7 @@ class MainActivity : ComponentActivity() {
         sendAmapProbe("showcase", next.toString()) { result ->
             if (result.startsWith("showcase|")) {
                 val parts = result.split("|", limit = 3)
-                val total = parts.getOrNull(1)?.toIntOrNull() ?: 15
+                val total = parts.getOrNull(1)?.toIntOrNull() ?: 12
                 val label = parts.getOrNull(2).orEmpty()
                 showcaseTotal = total
                 showcaseIndex = next.coerceAtMost(total - 1)
@@ -289,7 +318,7 @@ private fun TransitSettingsScreen(
     enabled: Boolean,
     waitCountdown: Boolean,
     takeoverHmc: Boolean,
-    forwardHmc: Boolean,
+    mockLocDebug: Boolean,
     showcaseIndex: Int,
     showcaseTotal: Int,
     showcaseLabel: String,
@@ -300,17 +329,40 @@ private fun TransitSettingsScreen(
     onToggleEnabled: (Boolean) -> Unit,
     onToggleWaitCountdown: (Boolean) -> Unit,
     onToggleTakeoverHmc: (Boolean) -> Unit,
-    onToggleForwardHmc: (Boolean) -> Unit,
+    onToggleMockLocDebug: (Boolean) -> Unit,
     onStepShowcase: (Int) -> Unit,
     onStopShowcase: () -> Unit,
     onDumpCapture: () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
+    var confirmRestart by remember { mutableStateOf(false) }
+
+    if (confirmRestart) {
+        RestartConfirmDialog(
+            onDismiss = { confirmRestart = false },
+            onConfirm = {
+                confirmRestart = false
+                onRestartScope()
+            },
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = stringResource(R.string.app_name),
                 scrollBehavior = scrollBehavior,
+                actions = {
+                    IconButton(onClick = onRefresh) {
+                        RefreshGlyph(color = MiuixTheme.colorScheme.onSurface)
+                    }
+                    IconButton(
+                        onClick = { if (!restarting) confirmRestart = true },
+                        enabled = !restarting,
+                    ) {
+                        RestartGlyph(color = MiuixTheme.colorScheme.onSurface)
+                    }
+                },
             )
         },
     ) { padding ->
@@ -325,66 +377,161 @@ private fun TransitSettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+            // 1. HMC-style Bento Status Hero
+            item(key = "status_bento") {
+                val amapOk = amapPing.startsWith("ok|")
+                val sysuiOk = sysuiPing.startsWith("ok|")
+                val allReady = apiVersion > 0 && amapOk && sysuiOk
+                val dark = isSystemInDarkTheme()
+
+                val heroBg = if (allReady) {
+                    if (dark) Color(0xFF1A3825) else Color(0xFFDFFAE4)
+                } else {
+                    if (dark) Color(0xFF3D1C1C) else Color(0xFFFDE8E8)
+                }
+                val watermarkTint = if (allReady) Color(0xFF36D167) else Color(0xFFDC3545)
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(
-                            text = if (apiVersion > 0) {
-                                stringResource(R.string.status_active, apiVersion)
-                            } else {
-                                stringResource(R.string.status_inactive)
-                            }
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.status_sysui_format,
-                                if (sysuiPing.startsWith("ok|")) {
-                                    stringResource(R.string.status_injected, sysuiPing.removePrefix("ok|"))
+                        // Left primary semantic status card
+                        Box(
+                            modifier = Modifier
+                                .weight(1.32f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(CardDefaults.CornerRadius))
+                                .background(heroBg)
+                                .clickable(onClick = onRefresh),
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val r = 46.dp.toPx()
+                                val cx = size.width - 14.dp.toPx()
+                                val cy = size.height - 10.dp.toPx()
+                                drawCircle(
+                                    color = watermarkTint.copy(alpha = 0.22f),
+                                    radius = r,
+                                    center = Offset(cx, cy),
+                                    style = Stroke(width = 7.dp.toPx()),
+                                )
+                                if (allReady) {
+                                    val path = Path().apply {
+                                        moveTo(cx - r * 0.42f, cy + r * 0.02f)
+                                        lineTo(cx - r * 0.10f, cy + r * 0.34f)
+                                        lineTo(cx + r * 0.44f, cy - r * 0.28f)
+                                    }
+                                    drawPath(
+                                        path = path,
+                                        color = watermarkTint.copy(alpha = 0.26f),
+                                        style = Stroke(
+                                            width = 7.dp.toPx(),
+                                            cap = StrokeCap.Round,
+                                            join = StrokeJoin.Round,
+                                        ),
+                                    )
                                 } else {
-                                    stringResource(R.string.status_not_injected)
+                                    drawLine(
+                                        color = watermarkTint.copy(alpha = 0.26f),
+                                        start = Offset(cx, cy - r * 0.36f),
+                                        end = Offset(cx, cy + r * 0.10f),
+                                        strokeWidth = 7.dp.toPx(),
+                                        cap = StrokeCap.Round,
+                                    )
+                                    drawCircle(
+                                        color = watermarkTint.copy(alpha = 0.26f),
+                                        radius = 4.5.dp.toPx(),
+                                        center = Offset(cx, cy + r * 0.34f),
+                                    )
                                 }
-                            )
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.status_amap_format,
-                                if (amapPing.startsWith("ok|")) {
-                                    stringResource(R.string.status_injected, amapPing.removePrefix("ok|"))
-                                } else {
-                                    stringResource(R.string.status_not_injected)
-                                }
-                            )
-                        )
-                        if (!amapInstalled) {
-                            Text(text = stringResource(R.string.amap_missing))
-                        }
-                        if (hmcInstalled) {
-                            Text(text = stringResource(R.string.hmc_detected))
-                        }
-                        if (restartMessage.isNotEmpty()) {
-                            Text(text = restartMessage)
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = onRefresh) {
-                                Text(stringResource(R.string.btn_refresh))
                             }
-                            Button(
-                                onClick = onRestartScope,
-                                enabled = !restarting,
-                                colors = ButtonDefaults.buttonColorsPrimary(),
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(stringResource(R.string.btn_restart_scope))
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = stringResource(
+                                            if (allReady) R.string.status_active_title else R.string.status_inactive_title
+                                        ),
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = if (apiVersion > 0) {
+                                            stringResource(R.string.status_detail_active, BuildConfig.VERSION_NAME)
+                                        } else {
+                                            stringResource(R.string.status_detail_inactive)
+                                        },
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
+                                Spacer(Modifier.height(18.dp))
+                                Text(
+                                    text = stringResource(R.string.status_tap_refresh),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    fontWeight = FontWeight.Medium,
+                                )
                             }
+                        }
+
+                        // Right stacked scope mini cards
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            ScopeStatusMiniCard(
+                                title = stringResource(R.string.scope_amap),
+                                ok = amapOk,
+                                statusText = when {
+                                    !amapInstalled -> stringResource(R.string.scope_missing)
+                                    amapOk -> stringResource(R.string.scope_ready)
+                                    else -> stringResource(R.string.scope_waiting)
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            ScopeStatusMiniCard(
+                                title = stringResource(R.string.scope_sysui),
+                                ok = sysuiOk,
+                                statusText = if (sysuiOk) {
+                                    stringResource(R.string.scope_ready)
+                                } else {
+                                    stringResource(R.string.scope_waiting)
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
+                    if (restartMessage.isNotEmpty()) {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = restartMessage,
+                                style = MiuixTheme.textStyles.footnote1,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
                         }
                     }
                 }
             }
 
-            item {
+            // 2. Custom v7 Super Island Hero Animation
+            item(key = "hero_anim") {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    TransitHeroAnimation()
+                }
+            }
+
+            // 3. Core Features with smooth FoldUnder collapse
+            item(key = "core") {
                 SmallTitle(text = stringResource(R.string.section_core))
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column {
@@ -394,37 +541,44 @@ private fun TransitSettingsScreen(
                             checked = enabled,
                             onCheckedChange = onToggleEnabled,
                         )
-                        SwitchPreference(
-                            title = stringResource(R.string.pref_wait_countdown),
-                            summary = stringResource(R.string.pref_wait_countdown_summary),
-                            checked = waitCountdown,
-                            onCheckedChange = onToggleWaitCountdown,
-                        )
+                        AnimatedVisibility(
+                            visible = enabled,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
+                            SwitchPreference(
+                                title = stringResource(R.string.pref_wait_countdown),
+                                summary = stringResource(R.string.pref_wait_countdown_summary),
+                                checked = waitCountdown,
+                                onCheckedChange = onToggleWaitCountdown,
+                            )
+                        }
                     }
                 }
             }
 
-            item {
+            // 4. HMC Coexistence (prominent when installed, compact note otherwise)
+            item(key = "coexist") {
                 SmallTitle(text = stringResource(R.string.section_coexist))
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    Column {
+                    if (hmcInstalled) {
                         SwitchPreference(
                             title = stringResource(R.string.pref_takeover_hmc),
                             summary = stringResource(R.string.pref_takeover_hmc_summary),
                             checked = takeoverHmc,
                             onCheckedChange = onToggleTakeoverHmc,
                         )
-                        SwitchPreference(
-                            title = stringResource(R.string.pref_forward_hmc),
-                            summary = stringResource(R.string.pref_forward_hmc_summary),
-                            checked = forwardHmc,
-                            onCheckedChange = onToggleForwardHmc,
+                    } else {
+                        BasicComponent(
+                            title = stringResource(R.string.section_coexist),
+                            summary = stringResource(R.string.hmc_not_installed_summary),
                         )
                     }
                 }
             }
 
-            item {
+            // 5. 13-Step Showcase & Maintenance
+            item(key = "demo") {
                 SmallTitle(text = stringResource(R.string.section_demo))
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column {
@@ -449,41 +603,200 @@ private fun TransitSettingsScreen(
                                     ) {
                                         Text(stringResource(R.string.btn_start_demo))
                                     }
-                                } else {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Button(
-                                            onClick = { onStepShowcase(-1) },
-                                            enabled = showcaseIndex > 0,
-                                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                        ) {
-                                            Text(stringResource(R.string.btn_prev_step))
-                                        }
-                                        Button(
-                                            onClick = { onStepShowcase(1) },
-                                            enabled = showcaseIndex + 1 < showcaseTotal,
-                                            colors = ButtonDefaults.buttonColorsPrimary(),
-                                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                        ) {
-                                            Text(stringResource(R.string.btn_next_step))
-                                        }
-                                        Button(
-                                            onClick = onStopShowcase,
-                                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                        ) {
-                                            Text(stringResource(R.string.btn_stop_demo))
-                                        }
-                                    }
                                 }
                             },
                         )
+                        AnimatedVisibility(
+                            visible = showcaseIndex >= 0,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    onClick = { onStepShowcase(-1) },
+                                    enabled = showcaseIndex > 0,
+                                    modifier = Modifier.weight(1f),
+                                    insideMargin = PaddingValues(vertical = 8.dp),
+                                ) {
+                                    Text(stringResource(R.string.btn_prev_step))
+                                }
+                                Button(
+                                    onClick = { onStepShowcase(1) },
+                                    enabled = showcaseIndex + 1 < showcaseTotal,
+                                    colors = ButtonDefaults.buttonColorsPrimary(),
+                                    modifier = Modifier.weight(1f),
+                                    insideMargin = PaddingValues(vertical = 8.dp),
+                                ) {
+                                    Text(stringResource(R.string.btn_next_step))
+                                }
+                                Button(
+                                    onClick = onStopShowcase,
+                                    modifier = Modifier.weight(1f),
+                                    insideMargin = PaddingValues(vertical = 8.dp),
+                                ) {
+                                    Text(stringResource(R.string.btn_stop_demo))
+                                }
+                            }
+                        }
                         BasicComponent(
                             title = stringResource(R.string.dump_capture_title),
                             summary = dumpResult.ifEmpty { stringResource(R.string.dump_capture_summary) },
                             onClick = onDumpCapture,
                         )
+                        SwitchPreference(
+                            title = stringResource(R.string.pref_mock_loc_debug),
+                            summary = stringResource(R.string.pref_mock_loc_debug_summary),
+                            checked = mockLocDebug,
+                            onCheckedChange = onToggleMockLocDebug,
+                        )
+                    }
+                }
+            }
+
+            // 6. About & Open-Source Credits
+            item(key = "about") {
+                SmallTitle(text = stringResource(R.string.section_about))
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    BasicComponent(
+                        title = stringResource(R.string.about_version_title, BuildConfig.VERSION_NAME),
+                        summary = stringResource(R.string.about_license_summary),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScopeStatusMiniCard(
+    title: String,
+    ok: Boolean,
+    statusText: String,
+    modifier: Modifier = Modifier,
+) {
+    val dotColor = if (ok) Color(0xFF28C76F) else Color(0xFFF59E0B)
+    Card(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = title,
+                fontWeight = FontWeight.SemiBold,
+                style = MiuixTheme.textStyles.body2,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(dotColor),
+                )
+                Text(
+                    text = statusText,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RestartConfirmDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.restart_confirm_title),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.restart_confirm_body),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.btn_cancel))
+                    }
+                    Button(
+                        onClick = onConfirm,
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.btn_confirm))
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RefreshGlyph(color: Color) {
+    Canvas(modifier = Modifier.size(20.dp)) {
+        val stroke = 2.dp.toPx()
+        val inset = 2.5.dp.toPx()
+        drawArc(
+            color = color,
+            startAngle = -55f,
+            sweepAngle = 285f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2),
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+        val ax = size.width - inset - 1.5.dp.toPx()
+        val ay = inset + 3.2.dp.toPx()
+        drawLine(color, Offset(ax - 4.dp.toPx(), ay), Offset(ax, ay), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(color, Offset(ax, ay - 4.dp.toPx()), Offset(ax, ay), strokeWidth = stroke, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun RestartGlyph(color: Color) {
+    Canvas(modifier = Modifier.size(20.dp)) {
+        val stroke = 2.dp.toPx()
+        val inset = 2.5.dp.toPx()
+        drawArc(
+            color = color,
+            startAngle = -55f,
+            sweepAngle = 290f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2),
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+        drawLine(
+            color = color,
+            start = Offset(size.width / 2f, inset - 0.5.dp.toPx()),
+            end = Offset(size.width / 2f, size.height / 2f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
     }
 }

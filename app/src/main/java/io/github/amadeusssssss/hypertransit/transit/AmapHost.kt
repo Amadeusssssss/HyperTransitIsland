@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.location.Location
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -28,7 +27,6 @@ internal object AmapHost {
 
     @Volatile private var appCtx: Context? = null
     @Volatile private var appLoader: ClassLoader? = null
-    @Volatile private var allowMockLocation = false
 
     fun context(): Context? = appCtx
     fun loader(): ClassLoader? = appLoader
@@ -52,20 +50,8 @@ internal object AmapHost {
         } catch (t: Throwable) {
             Xp.w(TAG + "application hook failed: $t")
         }
-        installMockLocationBypass()
+        AmapMockLocation.install()
         AmapTransitShare.handle(cl)
-    }
-
-    private fun installMockLocationBypass() {
-        for (method in arrayOf("isMock", "isFromMockProvider")) {
-            try {
-                Xp.hookAll("ht.host.$method", Location::class.java, method) { chain ->
-                    if (allowMockLocation) false else chain.proceed()
-                }
-            } catch (t: Throwable) {
-                Xp.d(TAG + "$method hook skipped: $t")
-            }
-        }
     }
 
     private fun onAppReady(app: Application) {
@@ -100,9 +86,11 @@ internal object AmapHost {
             val waitCountdown = prefs.getBoolean(TransitContract.KEY_WAIT_COUNTDOWN, false)
             val takeoverHmc = prefs.getBoolean(TransitContract.KEY_TAKEOVER_HMC, true)
             val forwardHmc = prefs.getBoolean(TransitContract.KEY_FORWARD_HMC, true)
+            val mockDebug = prefs.getBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, false)
             AmapTransitIsland.takeoverHmc = takeoverHmc
             AmapTransitShare.forwardHmcLockscreen = forwardHmc
             AmapTransitFocus.waitCountdownInPill = waitCountdown
+            AmapMockLocation.setDebugEnabled(mockDebug)
             if (!enabled) AmapTransitShare.setEnabled(false)
         }.onFailure { t -> Xp.w(TAG + "failed to read prefs: $t") }
     }
@@ -120,6 +108,9 @@ internal object AmapHost {
         if (i.hasExtra(TransitContract.KEY_FORWARD_HMC)) {
             AmapTransitShare.forwardHmcLockscreen = i.getBooleanExtra(TransitContract.KEY_FORWARD_HMC, true)
         }
+        if (i.hasExtra(TransitContract.KEY_MOCK_LOC_DEBUG)) {
+            AmapMockLocation.setDebugEnabled(i.getBooleanExtra(TransitContract.KEY_MOCK_LOC_DEBUG, false))
+        }
         val op = i.getStringExtra("transit")
         val out = when (op) {
             "ping" -> "ok|${BuildConfig.VERSION_NAME}|pid=${Process.myPid()}"
@@ -130,10 +121,38 @@ internal object AmapHost {
             }
             "mock_allow" -> {
                 if (i.hasExtra("on")) {
-                    allowMockLocation = i.getBooleanExtra("on", false)
-                    Xp.log(TAG + "mock_allow=$allowMockLocation")
+                    val on = i.getBooleanExtra("on", false)
+                    if (on && !AmapMockLocation.debugEnabled) {
+                        "mock_allow|err|disabled"
+                    } else {
+                        if (on) {
+                            AmapMockLocation.allowMock = true
+                        } else {
+                            AmapMockLocation.clear()
+                        }
+                        Xp.log(TAG + "mock_allow=$on")
+                        "mock_allow=${AmapMockLocation.allowMock}"
+                    }
+                } else {
+                    "mock_allow=${AmapMockLocation.allowMock}"
                 }
-                "mock_allow=$allowMockLocation"
+            }
+            "mock_loc" -> {
+                if (i.getBooleanExtra("clear", false)) {
+                    val res = AmapMockLocation.clear()
+                    Xp.log(TAG + res)
+                    res
+                } else {
+                    val lat = i.getStringExtra("lat")?.toDoubleOrNull()
+                    val lon = i.getStringExtra("lon")?.toDoubleOrNull()
+                    val speed = i.getStringExtra("speed")?.toFloatOrNull() ?: 8.0f
+                    val bearing = i.getStringExtra("bearing")?.toFloatOrNull() ?: 0.0f
+                    if (lat != null && lon != null) {
+                        AmapMockLocation.inject(lat, lon, speed, bearing)
+                    } else {
+                        "mock_loc|err|bad_args"
+                    }
+                }
             }
             "status" -> statusSummary()
             null -> statusSummary()
@@ -148,6 +167,8 @@ internal object AmapHost {
         append(" takeoverHmc=").append(AmapTransitIsland.takeoverHmc)
         append(" forwardHmc=").append(AmapTransitShare.forwardHmcLockscreen)
         append(" waitCountdown=").append(AmapTransitFocus.waitCountdownInPill)
+        append(" mockDebug=").append(AmapMockLocation.debugEnabled)
+        append(" mockListeners=").append(AmapMockLocation.listenerCount())
         append('\n').append(AmapTransitShare.describe())
     }
 

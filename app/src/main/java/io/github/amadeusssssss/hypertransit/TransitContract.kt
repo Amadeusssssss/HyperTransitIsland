@@ -30,4 +30,5 @@ object TransitContract {
     const val KEY_WAIT_COUNTDOWN = "wait_countdown"
     const val KEY_TAKEOVER_HMC = "takeover_hmc"
     const val KEY_FORWARD_HMC = "forward_hmc"
+    const val KEY_MOCK_LOC_DEBUG = "mock_loc_debug"
 }

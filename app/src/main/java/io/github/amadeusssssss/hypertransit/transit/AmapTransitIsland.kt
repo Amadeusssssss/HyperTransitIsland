@@ -163,6 +163,9 @@ internal object AmapTransitIsland {
     /** Tracks how long the current riding stop has been shown so capsule switches to N站后. */
     @Volatile private var rideStopKey = ""
     @Volatile private var rideStopSince = 0L
+    /** Tracks whether the current in-station transfer leg has seen liveWalk > 0 so 0 never rebounds to static plan length. */
+    @Volatile private var transferLiveKey = ""
+    @Volatile private var transferSeenLiveWalk = false
     /** Whether the island up is the walking navigation's card: 高德's own walking island waits. */
     @Volatile private var naviShown = false
     @Volatile private var heldWalk = 0
@@ -187,6 +190,22 @@ internal object AmapTransitIsland {
         channelId == TransitContract.HMC_CHANNEL_ID &&
         owner != TransitContract.OWNER_VALUE
 
+    /**
+     * Yields our custom 1239 island whenever Amap's native active walking-navigation Super Island
+     * (`1236`) is active or the current card is active walk navigation, avoiding dual-island conflict.
+     */
+    internal fun shouldYieldToNativeWalk(
+        cardKind: String,
+        walkIslandUp: Boolean,
+        simulating: Boolean = false,
+    ): Boolean {
+        if (simulating) return false
+        if (cardKind == AmapTransitCard.Card.KIND_WALK_NAVI) return true
+        return walkIslandUp && (cardKind == AmapTransitCard.Card.KIND_WALK ||
+            cardKind == AmapTransitCard.Card.KIND_TRANSFER ||
+            cardKind == AmapTransitCard.Card.KIND_ARRIVAL)
+    }
+
     fun handle() {
         try {
             Xp.hookAll("amap.transit.notify", NotificationManager::class.java, "notify") { chain ->
@@ -206,10 +225,6 @@ internal object AmapTransitIsland {
                 if (id == AMAP_WALK_ID) {
                     AmapTransitShare.walkIsland(true)
                     notif?.let { keepTurn(it) }
-                    if (posted && naviShown) {
-                        if (heldWalk++ == 0) Xp.log(TAG + "holding back 高德's own $AMAP_WALK_ID")
-                        return@hookAll null
-                    }
                 }
                 if (!posted || id != AMAP_UA_ID) return@hookAll chain.proceed()
                 if (held++ == 0) Xp.log(TAG + "holding back 高德's own $AMAP_UA_ID")
@@ -270,17 +285,12 @@ internal object AmapTransitIsland {
                 cancel(ctx)
                 return ""
             }
-            if (card.kind == AmapTransitCard.Card.KIND_WALK && AmapTransitShare.walkIslandUp()) {
+            if (shouldYieldToNativeWalk(card.kind, AmapTransitShare.walkIslandUp(), AmapTransitShare.isSimulating())) {
                 cancel(ctx)
-                return card.kind + " (高德's own)"
+                return card.kind + " (高德原生步行岛)"
             }
-            val navi = card.kind == AmapTransitCard.Card.KIND_WALK_NAVI
             post(ctx, trip, card)
-            if (navi && !naviShown) {
-                // 高德's own walking island is this card now: what it has up goes.
-                ctx.getSystemService(NotificationManager::class.java)?.cancel(AMAP_WALK_ID)
-            }
-            naviShown = navi
+            naviShown = false
             lastError = null
             card.kind
         } catch (t: Throwable) {
@@ -301,6 +311,8 @@ internal object AmapTransitIsland {
         lastFingerprint = null
         rideStopKey = ""
         rideStopSince = 0L
+        transferLiveKey = ""
+        transferSeenLiveWalk = false
         AmapTransitShare.cancelCruise()
         AmapTransitFocus.clearCache()
         ctx.getSystemService(NotificationManager::class.java)?.cancel(ID)
@@ -386,8 +398,23 @@ internal object AmapTransitIsland {
             AmapTransitShare.cancelCruise()
             false
         }
+        val transferArriving = if (c.kind == AmapTransitCard.Card.KIND_TRANSFER) {
+            val key = "${trip.currentIndex()}|${trip.current?.offName.orEmpty()}"
+            if (key != transferLiveKey) {
+                transferLiveKey = key
+                transferSeenLiveWalk = false
+            }
+            if (trip.groupRemainDist > 0) transferSeenLiveWalk = true
+            transferSeenLiveWalk && trip.groupRemainDist <= 0
+        } else {
+            transferLiveKey = ""
+            transferSeenLiveWalk = false
+            false
+        }
         // Build the v6 Super Island presentation model when applicable (walk/waiting/riding/transfer/arrival).
-        val model = runCatching { AmapTransitFocus.modelOf(trip, c, cruisePill = cruisePill) }.getOrNull()
+        val model = runCatching {
+            AmapTransitFocus.modelOf(trip, c, cruisePill = cruisePill, transferArriving = transferArriving)
+        }.getOrNull()
         // A new milestone floats once and may alert; the same one reposted stays quiet.
         val milestone = c.status + "|" + c.kind != lastStatus
         // Visual-state fingerprint dedup: skip redundant Bitmap draws & Binder IPC on GPS jitter.

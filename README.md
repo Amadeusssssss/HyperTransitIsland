@@ -1,23 +1,92 @@
+<div align="center">
+
+<img src="docs/preview/logo.svg" width="96px" alt="HyperTransitIsland Logo" />
+
 # HyperTransitIsland
 
-独立的高德地图公交/地铁导航超级岛 LSPosed 模块（libxposed API 102），从 [HyperMusicCover](https://github.com/zyl6932/HyperMusicCover) 拆分而来，用于高频独立迭代，同时兼容与原版 `HyperMusicCover` 共存。
+### HyperOS 公交 / 地铁导航超级岛独立 LSPosed 模块（当前支持高德地图）
 
-## 作用域
+[![Android](https://img.shields.io/badge/Android-15%2B-3DDC84?logo=android&logoColor=white)](https://www.android.com/)
+[![LSPosed](https://img.shields.io/badge/libxposed-API%20102-246BFF)](https://github.com/libxposed)
+[![License](https://img.shields.io/badge/License-AGPL--3.0-orange)](./LICENSE)
+[![Version](https://img.shields.io/badge/Version-0.1.0-blue)](#)
 
-- `com.autonavi.minimap`（高德地图）
-- `com.android.systemui`（系统界面：仅做 `AmapFocus` 焦点授权放行与 `RideCodeExit` 出站识别）
+</div>
 
-## 与 HyperMusicCover 共存
+---
 
-- **自动接管旧版公交岛**：拦截上游 HMC 发出的 `id=1239, channel="mc_transit"` 通知，避免双岛闪烁。
-- **同步锁屏展示（可选）**：开启后将实时行程 JSON 转发给 HMC 的 SystemUI 接收器（`AmapTransitScene`），保留锁屏逐站页。
+## 简介
+
+**HyperTransitIsland** 是一款面向 **小米 HyperOS** 的独立公交 / 地铁导航超级岛 LSPosed 模块，从 [HyperMusicCover](https://github.com/zyl6932/HyperMusicCover) 拆分并持续独立演进。当前已支持对接**高德地图**公交与地铁导航数据（架构上支持后续扩展其他导航源），将候车、乘车、换乘、出站与到站全流程以原生超级岛形态呈现于状态栏胶囊、展开卡片与通知中心。
+
+> 非官方应用，与小米、高德地图均无关联。
+
+---
+
+## 界面与状态预览
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/preview/preview_wait_bus.svg" width="360px" alt="候车 · 多备选公交"><br><sub>候车 · 多备选公交（柔白蓝带徽章 + 底栏第二备选）</sub></td>
+    <td align="center" width="50%"><img src="docs/preview/preview_ride_metro.svg" width="360px" alt="乘车中 · 地铁"><br><sub>乘车中 · 地铁（流线地铁圆标 + 多段比例进度条）</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/preview/preview_ride_bus.svg" width="360px" alt="乘车中 · 公交"><br><sub>乘车中 · 公交（纯蓝剪影圆标 + 历史段降透明对比）</sub></td>
+    <td align="center"><img src="docs/preview/preview_transfer_in.svg" width="360px" alt="站内换乘提醒"><br><sub>换乘提醒 · 站内通道（实时距离推进 + 靶心换乘节点）</sub></td>
+  </tr>
+</table>
+</div>
+
+---
+
+## 核心特性
+
+- **全流程 12 态超级岛覆盖**：
+  - **出门步行**：静默展示前往车站的方向与距离，附带「步行导航」快捷入口。
+  - **候车阶段**：支持单线路地铁/公交、停运告警，以及**多备选公交同卡展示**（主卡显示最快进站线路，底栏展示第二备选线路）。
+  - **乘车推进**：到站/巡航胶囊自动切换（`下一站` ↔ `N站后`），多段比例进度条对已坐完路段自动降透明，到达换乘点显示下一段线路色靶心提示；即将换乘/下车时自动过滤「正常」等无意义出口状态。
+  - **换乘与到站**：站内通道换乘实时距离推进（归零后锁定「即将到达」不回弹）、`<= 15m` 短距智能简化为「同站换乘 / 就近换乘」、站外步行引导、出站提示与到达终点提醒。
+- **主动步行导航自动让位**：点击「步行导航」或开启导航源主动步行导航时，自动撤回自定义出行岛并将引导交还系统原生步行超级岛；步行结束或进站乘车后无缝恢复。
+- **独立高频迭代 & 防冲突共存**：若设备上同时安装了 `HyperMusicCover`，建议在 HMC 设置中关闭内置公交功能，或开启本模块的防冲突接管以避免状态栏重复闪烁。
+
+---
+
+## 环境要求与安装
+
+- **系统**：小米 HyperOS（支持焦点通知 / 超级岛），Android 15+（`minSdk = 35`）
+- **框架**：支持 libxposed API 102 的 LSPosed（如 LSPosed / JingMatrix）
+- **当前支持导航源**：高德地图（`com.autonavi.minimap`）
+
+### 使用步骤
+
+1. 安装 APK 并在 LSPosed 管理器中启用 **HyperTransitIsland**。
+2. 确认作用域已勾选以下两项（默认声明）：
+   - `com.autonavi.minimap`（高德地图：读取实时行程并绘制超级岛）
+   - `com.android.systemui`（系统界面：焦点通知授权放行与乘车码出站识别）
+3. 重启高德地图与系统界面（或在模块首页右上角点击重启相关应用）。
+4. 打开模块首页即可查看连接状态、动态演示与 **12 个场景离线效果预览**。
+
+---
 
 ## 本地构建（零后台模式）
 
-本工程默认配置 `org.gradle.daemon=false`，配合便携版 JDK 21 使用，构建结束后不留后台进程：
+本工程默认关闭 Gradle Daemon（`org.gradle.daemon=false`），配合 JDK 21 构建结束后不留后台进程：
 
 ```powershell
 $env:JAVA_HOME = "D:\Software\jdk-21"
-.\gradlew.bat testDebugUnitTest --no-daemon
-.\gradlew.bat assembleRelease --no-daemon
+.\gradlew.bat testDebugUnitTest assembleRelease --no-daemon
 ```
+
+---
+
+## 免责声明与许可证
+
+- 本模块仅供学习、研究与个人使用。模块会 Hook 高德地图与系统界面进程，使用风险由使用者自行承担。
+- 本项目以 **GNU Affero General Public License v3.0（AGPL-3.0）** 开源发布，全文见 [LICENSE](./LICENSE)。
+
+### 开源致谢
+
+- [HyperMusicCover](https://github.com/zyl6932/HyperMusicCover) — 原始架构、出行数据解析与超级岛基础框架
+- [miuix](https://github.com/compose-miuix-ui/miuix) — 设置界面使用的 Compose 组件与视觉规范
+- [libxposed](https://github.com/libxposed) — 现代 Xposed API 102 与 RemotePreferences 支持

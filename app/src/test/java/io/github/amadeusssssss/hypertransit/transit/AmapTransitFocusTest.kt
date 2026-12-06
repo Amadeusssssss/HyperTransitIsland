@@ -208,7 +208,7 @@ class AmapTransitFocusTest {
     @Test
     fun allShowcaseStepsBuildValidModels() {
         val steps = AmapTransitShowcase.steps
-        assertEquals(15, steps.size)
+        assertEquals(12, steps.size)
         val models = steps.map { step ->
             val trip = AmapTransitCard.Trip.parse(JSONObject(step.entity))
             val card = AmapTransitCard.of(trip)
@@ -227,27 +227,18 @@ class AmapTransitFocusTest {
         assertEquals("步行导航", walkToSubway.actionButton)
         assertEquals("", walkToSubway.eta)
 
-        // Step 02a / 02b (indices 1, 2): active walk navigation (normal & weak GPS)
-        val walkNaviNormal = models[1]
-        assertEquals(AmapTransitFocus.BadgeKind.TURN, walkNaviNormal.badgeKind)
-        assertEquals("97米后", walkNaviNormal.prefix)
-        assertEquals("左转", walkNaviNormal.title)
-        assertEquals("21:18到达", walkNaviNormal.eta)
-        val walkNaviWeak = models[2]
-        assertEquals(AmapTransitFocus.BadgeKind.WALK, walkNaviWeak.badgeKind)
-        assertTrue(walkNaviWeak.contentWarn)
-        // Step 05 (index 6): multi-alt bus waiting shows fastest in card and 2nd in footer
-        val multiAlt = models[6]
+        // Step 05 (index 4): multi-alt bus waiting shows fastest in card and 2nd in footer
+        val multiAlt = models[4]
         assertEquals("886", multiAlt.pillLeftChip)
         assertEquals("2分钟", multiAlt.subText1)
         assertEquals("距1站", multiAlt.subText2)
         assertEquals("45", multiAlt.footerPill?.text)
         assertEquals("往花城", multiAlt.footerDir)
 
-        // Step 06 (index 7): riding capsule uses vehicle circle icon, cruise switches to N站后
-        val rideTrip = AmapTransitCard.Trip.parse(JSONObject(steps[7].entity))
+        // Step 06 (index 5): riding capsule uses vehicle circle icon, cruise switches to N站后
+        val rideTrip = AmapTransitCard.Trip.parse(JSONObject(steps[5].entity))
         val rideCard = AmapTransitCard.of(rideTrip)!!
-        val normalRide = models[7]
+        val normalRide = models[5]
         assertEquals(AmapTransitFocus.PillIconKind.BUS, normalRide.pillIconKind)
         assertEquals(AmapTransitFocus.BUS_COLOR, normalRide.pillIconColor)
         assertEquals("下一站", normalRide.pillLeftText)
@@ -258,23 +249,23 @@ class AmapTransitFocusTest {
         assertEquals("下一站", cruiseRide.prefix)
         assertEquals(normalRide.title, cruiseRide.title)
 
-        // Step 07 (index 8): 1 stop left before out-of-station bus->subway transfer (not yet arrived)
-        val nearOutTransfer = models[8]
+        // Step 07 (index 6): 1 stop left before out-of-station bus->subway transfer (not yet arrived)
+        val nearOutTransfer = models[6]
         assertEquals("即将换乘", nearOutTransfer.pillLeftText)
         assertEquals(AmapTransitFocus.Glyph.NONE, nearOutTransfer.contentIcon)
         assertEquals("步行 65米 至", nearOutTransfer.contentPre)
         assertEquals("2号线", nearOutTransfer.contentPill?.text)
         assertEquals("南门(C2口)", nearOutTransfer.contentPost)
 
-        // Step 08 (index 9): 1 stop before alighting renders plain exit text & closed port warning
-        val nearExit = models[9]
+        // Step 08 (index 7): 1 stop before alighting renders plain exit text & closed port warning
+        val nearExit = models[7]
         assertEquals("即将下车", nearExit.pillLeftText)
         assertNull(nearExit.contentPill)
         assertTrue(nearExit.subWarn1)
         assertEquals("B口电梯维护中", nearExit.subText1)
 
-        // Step 09a (index 10): out-of-station bus->subway transfer (arrived) uses unified 请换乘
-        val outTransfer = models[10]
+        // Step 09a (index 8): out-of-station bus->subway transfer (arrived) uses unified 请换乘
+        val outTransfer = models[8]
         assertEquals("请换乘", outTransfer.pillLeftText)
         assertEquals("请换乘", outTransfer.prefix)
         assertEquals("南门·C2", outTransfer.pillRightText)
@@ -282,14 +273,14 @@ class AmapTransitFocusTest {
         assertEquals("步行导航", outTransfer.actionButton)
         assertEquals("", outTransfer.eta)
 
-        // Step 09b (index 11): in-station subway->subway transfer (arrived) uses unified 请换乘
-        val inTransfer = models[11]
+        // Step 09b (index 9): in-station subway->subway transfer (arrived) uses unified 请换乘
+        val inTransfer = models[9]
         assertEquals("请换乘", inTransfer.pillLeftText)
         assertEquals("请换乘", inTransfer.prefix)
         assertEquals("往市民中心", inTransfer.pillRightText)
 
-        // Step 10 (index 12): Arrival/exit card uses blue EXIT circle icon & hides ETA beside CTA
-        val arrivalExit = models[12]
+        // Step 10 (index 10): Arrival/exit card uses blue EXIT circle icon & hides ETA beside CTA
+        val arrivalExit = models[10]
         assertEquals("步行导航", arrivalExit.actionButton)
         assertEquals(AmapTransitFocus.PillIconKind.EXIT, arrivalExit.pillIconKind)
         assertEquals(AmapTransitFocus.BadgeKind.EXIT, arrivalExit.badgeKind)
@@ -300,37 +291,34 @@ class AmapTransitFocusTest {
         assertEquals("", arrivalExit.eta)
         assertNull(arrivalExit.titlePill)
 
-        // Step 11a / 11b (indices 13, 14): final destination flag & off-route alert
-        val finalArrival = models[13]
+        // Step 11a (index 11): final destination flag
+        val finalArrival = models[11]
         assertEquals(AmapTransitFocus.BadgeKind.FLAG, finalArrival.badgeKind)
         assertEquals("已到达", finalArrival.pillLeftText)
         assertEquals("市图书馆", finalArrival.title)
-        val offRoute = models[14]
-        assertEquals(AmapTransitFocus.BadgeKind.ALERT, offRoute.badgeKind)
-        assertTrue(offRoute.contentDanger)
 
-        // Step 03, 04a, 04b (indices 3, 4, 5): waiting capsule toggle (countdown vs 往 direction)
+        // Step 03, 04a, 04b (indices 1, 2, 3): waiting capsule toggle (countdown vs 往 direction)
         fun modelAt(idx: Int): AmapTransitFocus.Model {
             val trip = AmapTransitCard.Trip.parse(JSONObject(steps[idx].entity))
             return AmapTransitFocus.modelOf(trip, AmapTransitCard.of(trip)!!)!!
         }
         AmapTransitFocus.waitCountdownInPill = true
         try {
-            assertEquals("3分钟", modelAt(3).pillLeftText)
-            assertEquals("往西湖公园", modelAt(3).pillRightText)
-            assertEquals("102", modelAt(4).pillLeftChip)
-            assertEquals("7分钟", modelAt(4).pillLeftText)
-            assertEquals("中心客运站", modelAt(4).pillRightText)
-            assertEquals("已停运", modelAt(5).pillLeftText)
-            assertEquals("往滨海湾", modelAt(5).pillRightText)
+            assertEquals("3分钟", modelAt(1).pillLeftText)
+            assertEquals("往西湖公园", modelAt(1).pillRightText)
+            assertEquals("102", modelAt(2).pillLeftChip)
+            assertEquals("7分钟", modelAt(2).pillLeftText)
+            assertEquals("中心客运站", modelAt(2).pillRightText)
+            assertEquals("已停运", modelAt(3).pillLeftText)
+            assertEquals("往滨海湾", modelAt(3).pillRightText)
 
             AmapTransitFocus.waitCountdownInPill = false
-            assertEquals("往", modelAt(3).pillLeftText)
-            assertEquals("西湖公园", modelAt(3).pillRightText)
-            assertEquals("往", modelAt(4).pillLeftText)
-            assertEquals("中心客运站", modelAt(4).pillRightText)
-            assertEquals("已停运", modelAt(5).pillLeftText)
-            assertEquals("往滨海湾", modelAt(5).pillRightText)
+            assertEquals("往", modelAt(1).pillLeftText)
+            assertEquals("西湖公园", modelAt(1).pillRightText)
+            assertEquals("往", modelAt(2).pillLeftText)
+            assertEquals("中心客运站", modelAt(2).pillRightText)
+            assertEquals("已停运", modelAt(3).pillLeftText)
+            assertEquals("往滨海湾", modelAt(3).pillRightText)
         } finally {
             AmapTransitFocus.waitCountdownInPill = true
         }
@@ -427,7 +415,7 @@ class AmapTransitFocusTest {
         assertEquals("左转", wnModel.title)
         assertEquals("21:18到达", wnModel.eta)
 
-        val finalJson = JSONObject(AmapTransitShowcase.steps[9].entity).apply {
+        val finalJson = JSONObject(AmapTransitShowcase.steps[7].entity).apply {
             put("status", AmapTransitCard.ARRIVE_FINAL_DESTINATION)
             put("destStation", "市图书馆")
             put("totalDuration", 2100.0)
@@ -438,7 +426,7 @@ class AmapTransitFocusTest {
         assertEquals("已到达", finalModel.pillLeftText)
         assertEquals("市图书馆", finalModel.title)
 
-        val offJson = JSONObject(AmapTransitShowcase.steps[7].entity).apply {
+        val offJson = JSONObject(AmapTransitShowcase.steps[5].entity).apply {
             put("offRoute", true)
         }
         val offTrip = AmapTransitCard.Trip.parse(offJson)
@@ -449,7 +437,7 @@ class AmapTransitFocusTest {
 
     @Test
     fun arrivalWithoutExitWalkOmitsDuplicateStatusText() {
-        val base = JSONObject(AmapTransitShowcase.steps[9].entity).apply {
+        val base = JSONObject(AmapTransitShowcase.steps[7].entity).apply {
             put("status", "7")
             put("exitName", "")
             put("endFootLength", "0")
@@ -476,5 +464,101 @@ class AmapTransitFocusTest {
             ms.rideStatus(4, last = false, over = false, named = true, now = 2000L, tipType = 4).status)
         assertEquals(AmapTransitCard.NEXT_STATION,
             ms.rideStatus(4, last = false, over = false, named = true, now = 3000L, tipType = 16).status)
+    }
+
+    @Test
+    fun nearAlightingFiltersNormalPortStatus() {
+        assertTrue(AmapTransitFocus.isNormalPortStatus("正常"))
+        assertTrue(AmapTransitFocus.isNormalPortStatus("开放"))
+        assertTrue(AmapTransitFocus.isNormalPortStatus("正常开放"))
+        assertTrue(AmapTransitFocus.isNormalPortStatus("通行正常"))
+        assertFalse(AmapTransitFocus.isNormalPortStatus("只出不进"))
+        assertFalse(AmapTransitFocus.isNormalPortStatus("B口电梯维护中"))
+
+        val base = JSONObject(AmapTransitShowcase.steps[7].entity).apply {
+            val navi = getJSONArray("naviInfo")
+            for (i in 0 until navi.length()) {
+                val ports = navi.getJSONObject(i).optJSONObject("off_station")?.optJSONArray("port_list") ?: continue
+                for (j in 0 until ports.length()) {
+                    ports.getJSONObject(j).put("status", 1).put("statusDesc", "正常")
+                }
+            }
+        }
+        val trip = AmapTransitCard.Trip.parse(base)
+        val model = AmapTransitFocus.modelOf(trip, AmapTransitCard.of(trip)!!)!!
+        assertEquals("", model.subText1)
+        assertFalse(model.subWarn1)
+    }
+
+    @Test
+    fun inStationTransferArrivingDoesNotReboundToStaticDistance() {
+        val base = JSONObject(AmapTransitShowcase.steps[9].entity).apply {
+            put("groupRemainDistance", 0)
+            put("groupRemainDist", 0)
+        }
+        val trip = AmapTransitCard.Trip.parse(base)
+        val card = AmapTransitCard.of(trip)!!
+        val model = AmapTransitFocus.modelOf(trip, card, transferArriving = true)!!
+        assertEquals("站内换乘 · 即将到达", model.subText1)
+    }
+
+    @Test
+    fun longTitleCompactEtaDropsWholeArrivalSuffix() {
+        assertEquals("13:42", AmapTransitFocus.compactEtaIfNeeded("13:42到达", 12))
+        assertEquals("13:42到达", AmapTransitFocus.compactEtaIfNeeded("13:42到达", 8))
+    }
+
+    @Test
+    fun inStationTransferCapsuleKeepsWangPrefixForLongDirection() {
+        val base = JSONObject(AmapTransitShowcase.steps[9].entity).apply {
+            val navi = getJSONArray("naviInfo")
+            for (i in 0 until navi.length()) {
+                val seg = navi.getJSONObject(i)
+                if (seg.has("lineDirection")) seg.put("lineDirection", "机场北(T2)")
+            }
+        }
+        val trip = AmapTransitCard.Trip.parse(base)
+        val model = AmapTransitFocus.modelOf(trip, AmapTransitCard.of(trip)!!)!!
+        assertEquals("往机场北(T2)", model.pillRightText)
+    }
+
+    @Test
+    fun busLineNamesUseTieredSimplification() {
+        assertEquals("B7路快线", AmapTransitFocus.shortLineChip("B7路快线", true))
+        assertEquals("B7" to "快线", AmapTransitFocus.splitLineBadge("B7路快线", true))
+        assertEquals("B7快", AmapTransitFocus.capsuleChipLabel("B7路快线", true))
+
+        assertEquals("123" to "支线", AmapTransitFocus.splitLineBadge("123支线", true))
+        assertEquals("123支", AmapTransitFocus.capsuleChipLabel("123支线", true))
+
+        assertEquals("88" to "专线", AmapTransitFocus.splitLineBadge("88路专线", true))
+        assertEquals("88专", AmapTransitFocus.capsuleChipLabel("88路专线", true))
+    }
+
+    @Test
+    fun shortTransferDistanceUsesSameOrNearbyCopy() {
+        val inSt = JSONObject(AmapTransitShowcase.steps[9].entity).apply {
+            put("groupRemainDistance", 0)
+            put("groupRemainDist", 0)
+            val navi = getJSONArray("naviInfo")
+            for (i in 0 until navi.length()) {
+                navi.getJSONObject(i).put("transferWalkLength", "1")
+            }
+        }
+        val inTrip = AmapTransitCard.Trip.parse(inSt)
+        val inModel = AmapTransitFocus.modelOf(inTrip, AmapTransitCard.of(inTrip)!!)!!
+        assertEquals("同站换乘", inModel.subText1)
+
+        val outSt = JSONObject(AmapTransitShowcase.steps[8].entity).apply {
+            put("groupRemainDistance", 0)
+            put("groupRemainDist", 0)
+            val navi = getJSONArray("naviInfo")
+            for (i in 0 until navi.length()) {
+                navi.getJSONObject(i).put("transferWalkLength", "12")
+            }
+        }
+        val outTrip = AmapTransitCard.Trip.parse(outSt)
+        val outModel = AmapTransitFocus.modelOf(outTrip, AmapTransitCard.of(outTrip)!!)!!
+        assertEquals("就近换乘", outModel.subText1)
     }
 }

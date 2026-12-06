@@ -235,6 +235,30 @@ internal object AmapTransitFocus {
         else -> shortChip to ""
     }
 
+    /** Splits bus express/branch/special suffixes for 48dp 2-line badge; delegates metro to [splitLoopBadge]. */
+    internal fun splitLineBadge(shortChip: String, isBus: Boolean): Pair<String, String> {
+        if (!isBus) return splitLoopBadge(shortChip)
+        for (sfx in arrayOf("快线", "支线", "专线")) {
+            if (shortChip.endsWith(sfx)) {
+                val base = shortChip.removeSuffix(sfx).removeSuffix("路").trim()
+                if (base.isNotEmpty()) return base to sfx
+            }
+        }
+        return shortChip to ""
+    }
+
+    /** Tiered collapsed capsule chip label: e.g. 「B7路快线」 -> 「B7快」, 「11内环」 -> 「11」. */
+    internal fun capsuleChipLabel(shortChip: String, isBus: Boolean): String {
+        if (!isBus) return splitLoopBadge(shortChip).first
+        val (main, sub) = splitLineBadge(shortChip, true)
+        return if (sub.isNotEmpty()) main + sub.first() else shortChip
+    }
+
+    private val NORMAL_PORT_STATUS = setOf("正常", "开放", "正常开放", "通行正常")
+
+    /** Returns true for positive/normal port status descriptions that should not trigger red L3 alerts. */
+    internal fun isNormalPortStatus(desc: String): Boolean = desc.trim() in NORMAL_PORT_STATUS
+
     /** Station name with optional subway entrance: 「青松站」 + 「C口」 -> 「青松站(C口)」. */
     fun stationWithPort(station: String, port: String): String {
         val s = station.trim()
@@ -465,6 +489,7 @@ internal object AmapTransitFocus {
         card: AmapTransitCard.Card,
         nowMs: Long = System.currentTimeMillis(),
         cruisePill: Boolean = false,
+        transferArriving: Boolean = false,
     ): Model? {
         val etaRaw = extractEta(trip.remainMessage, trip.pathRemainTime, nowMs)
         return when (card.kind) {
@@ -472,7 +497,7 @@ internal object AmapTransitFocus {
             AmapTransitCard.Card.KIND_WALK_NAVI -> buildWalkNavi(trip, card)
             AmapTransitCard.Card.KIND_WAITING -> buildWaiting(trip, card, etaRaw)
             AmapTransitCard.Card.KIND_RIDING -> buildRiding(trip, card, etaRaw, cruisePill)
-            AmapTransitCard.Card.KIND_TRANSFER -> buildTransfer(trip, card, etaRaw)
+            AmapTransitCard.Card.KIND_TRANSFER -> buildTransfer(trip, card, etaRaw, transferArriving)
             AmapTransitCard.Card.KIND_ARRIVAL -> buildArrival(trip, card)
             AmapTransitCard.Card.KIND_FINAL -> buildFinal(trip, card)
             AmapTransitCard.Card.KIND_OFF_ROUTE -> buildOffRoute(card)
@@ -643,7 +668,8 @@ internal object AmapTransitFocus {
         val primaryAlt = alts.firstOrNull()
         val activeLineName = primaryAlt?.lineName?.trim().orEmpty().ifEmpty { cur.lineName }
         val chip = shortLineChip(activeLineName, isBus)
-        val (badgeMain, badgeSub) = splitLoopBadge(chip)
+        val chipPill = capsuleChipLabel(chip, isBus)
+        val (badgeMain, badgeSub) = splitLineBadge(chip, isBus)
         val station = stationWithPort(cur.onName.ifEmpty { card.primary }, if (!isBus) cur.inportName else "")
         val dirRaw = primaryAlt?.lineDirection?.trim().orEmpty().ifEmpty { cur.lineDirection }
         val dir = formatDirection(dirRaw).ifEmpty { formatDirection(card.direction) }
@@ -667,7 +693,7 @@ internal object AmapTransitFocus {
 
         return Model(
             pillIconKind = PillIconKind.CHIP,
-            pillLeftChip = badgeMain,
+            pillLeftChip = chipPill,
             pillLeftChipColor = color,
             pillLeftChipBus = isBus,
             pillLeftText = pillLeftText,
@@ -701,7 +727,7 @@ internal object AmapTransitFocus {
         val isBus = AmapTransitCard.bus(cur.type)
         val color = lineColor(cur)
         val chip = shortLineChip(cur.lineName, isBus)
-        val (badgeMain, badgeSub) = splitLoopBadge(chip)
+        val (badgeMain, badgeSub) = splitLineBadge(chip, isBus)
         val remain = cur.remain ?: (cur.via.size + 1)
         val stopName = card.rightWhite.trim().ifEmpty { AmapTransitCard.e0(trip, cur, card.status) }
         val track = buildTrack(trip, cur, atTransfer = false)
@@ -716,12 +742,17 @@ internal object AmapTransitFocus {
             val off = cur.offName.trim().ifEmpty { stopName }
             val differentStation = next.transferType.trim() == "0" ||
                 (next.onName.trim().isNotEmpty() && next.onName.trim() != off)
-            val walkDist = formatDistance(next.transferWalkLength.trim().toDoubleOrNull()?.roundToInt() ?: 0)
+            val rawWalkLen = next.transferWalkLength.trim().toDoubleOrNull()?.roundToInt() ?: 0
+            val walkDist = formatDistance(rawWalkLen)
             val nextBoard = stationWithPort(next.onName, if (!nextBus) next.inportName else "")
             val openDir = cur.openDirection.trim()
 
             return if (differentStation && nextBoard.isNotEmpty()) {
-                val walkPhrase = if (walkDist.isNotEmpty()) "步行 ${walkDist} 至" else "步行至"
+                val walkPhrase = when {
+                    rawWalkLen in 1..15 -> "就近步行至"
+                    walkDist.isNotEmpty() -> "步行 ${walkDist} 至"
+                    else -> "步行至"
+                }
                 Model(
                     pillIconKind = ridePillKind,
                     pillIconColor = color,
@@ -779,7 +810,9 @@ internal object AmapTransitFocus {
                 openDir.isNotEmpty() -> openDir
                 else -> "下一站请准备下车"
             }
-            val closedPort = cur.ports.firstOrNull { it.status > 0 && it.statusDesc.trim().isNotEmpty() }
+            val closedPort = cur.ports.firstOrNull {
+                it.status > 0 && it.statusDesc.trim().isNotEmpty() && !isNormalPortStatus(it.statusDesc)
+            }
             val portWarn = closedPort?.statusDesc?.trim().orEmpty()
             return Model(
                 pillIconKind = ridePillKind,
@@ -835,7 +868,12 @@ internal object AmapTransitFocus {
         )
     }
 
-    private fun buildTransfer(trip: AmapTransitCard.Trip, card: AmapTransitCard.Card, eta: String): Model {
+    private fun buildTransfer(
+        trip: AmapTransitCard.Trip,
+        card: AmapTransitCard.Card,
+        eta: String,
+        transferArriving: Boolean = false,
+    ): Model {
         val idx = trip.currentIndex()
         val cur = trip.current ?: return Model(title = card.primary)
         val next = if (idx >= 0) nextTransitLeg(trip, idx) else null
@@ -843,7 +881,8 @@ internal object AmapTransitFocus {
         val targetBus = AmapTransitCard.bus(target.type)
         val color = lineColor(target)
         val chip = shortLineChip(target.lineName, targetBus)
-        val (badgeMain, badgeSub) = splitLoopBadge(chip)
+        val chipPill = capsuleChipLabel(chip, targetBus)
+        val (badgeMain, badgeSub) = splitLineBadge(chip, targetBus)
         val dir = formatDirection(target.lineDirection)
         val outOfStation = next != null && (next.transferType.trim() == "0" ||
             (next.onName.trim().isNotEmpty() && next.onName.trim() != cur.offName.trim()))
@@ -856,17 +895,19 @@ internal object AmapTransitFocus {
         val liveWalk = quantizeWalkDistance(trip.groupRemainDist)
         val walkLen = next?.transferWalkLength?.trim()?.toDoubleOrNull()?.roundToInt() ?: 0
         val walkDur = next?.transferWalkDuration?.trim()?.toDoubleOrNull()?.roundToInt() ?: 0
-        val subWalk = if (!outOfStation && liveWalk > 0) {
-            "站内换乘 剩 ${liveWalk}米"
-        } else {
-            formatWalk(walkLen, walkDur, if (outOfStation) "站外步行" else "站内换乘")
+        val effectiveDist = if (!outOfStation && liveWalk > 0) liveWalk else walkLen
+        val subWalk = when {
+            !outOfStation && transferArriving -> "站内换乘 · 即将到达"
+            effectiveDist in 1..15 -> if (outOfStation) "就近换乘" else "同站换乘"
+            !outOfStation && liveWalk > 0 -> "站内换乘 剩 ${liveWalk}米"
+            else -> formatWalk(walkLen, walkDur, if (outOfStation) "站外步行" else "站内换乘")
         }
         val track = buildTrack(trip, cur, atTransfer = true)
 
         return if (outOfStation && nextStation.isNotEmpty()) {
             Model(
                 pillIconKind = PillIconKind.CHIP,
-                pillLeftChip = badgeMain,
+                pillLeftChip = chipPill,
                 pillLeftChipColor = color,
                 pillLeftChipBus = targetBus,
                 pillLeftText = "请换乘",
@@ -886,10 +927,10 @@ internal object AmapTransitFocus {
             )
         } else {
             val stop = cur.offName.trim().ifEmpty { card.primary }
-            val right = pillDirection(dir).ifEmpty { stop }
+            val right = dir.ifEmpty { stop }
             Model(
                 pillIconKind = PillIconKind.CHIP,
-                pillLeftChip = badgeMain,
+                pillLeftChip = chipPill,
                 pillLeftChipColor = color,
                 pillLeftChipBus = targetBus,
                 pillLeftText = "请换乘",
@@ -986,9 +1027,9 @@ internal object AmapTransitFocus {
         contentDanger = true,
     )
 
-    private fun compactEtaIfNeeded(eta: String, titleChars: Int): String {
+    internal fun compactEtaIfNeeded(eta: String, titleChars: Int): String {
         if (eta.isEmpty()) return ""
-        return if (titleChars >= 12) eta.removeSuffix("达") else eta
+        return if (titleChars >= 12) eta.removeSuffix("到达") else eta
     }
 
     private fun buildTrack(trip: AmapTransitCard.Trip, cur: AmapTransitCard.Leg, atTransfer: Boolean): TrackSpec? {
@@ -1258,12 +1299,13 @@ internal object AmapTransitFocus {
 
     /** Collapsed status-bar capsule chip (always on OLED black pill; B2-2 soft white + bottom blue band for buses). */
     fun capsuleChip(text: String, bg: Int, isBus: Boolean, d: Float): Bitmap {
-        val key = "chip3|$text|$bg|$isBus"
+        val key = "chip4|$text|$bg|$isBus"
         return cached(key) {
             val h = (20f * d).roundToInt().coerceAtLeast(24)
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = Typeface.create("mipro-medium", Typeface.BOLD)
                 textSize = 11f * d
+                textScaleX = if (text.length >= 4) 0.90f else 1.0f
             }
             val tw = p.measureText(text)
             val pad = 5.5f * d
@@ -1311,10 +1353,60 @@ internal object AmapTransitFocus {
         sizeDp: Float = 48f,
         turnIcon: Int = 0,
         d: Float,
-    ): Bitmap = cached("circle2|$kind|$bg|$sizeDp|$turnIcon") {
+    ): Bitmap = cached("circle3|$kind|$bg|$sizeDp|$turnIcon") {
         val sz = (sizeDp * d).roundToInt().coerceAtLeast(20)
         val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        if (kind == BadgeKind.LINE) {
+            val sc = sz / 20f
+            c.scale(sc, sc)
+            if (turnIcon == 1) {
+                // Bus Option C: soft-white circle + solid blue bus silhouette (no bottom band)
+                val bgFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = BUS_SOFT_WHITE_DARK
+                    style = Paint.Style.FILL
+                }
+                c.drawCircle(10f, 10f, 10f, bgFill)
+                val busFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = BUS_COLOR
+                    style = Paint.Style.FILL
+                }
+                c.drawRoundRect(RectF(4.6f, 4.0f, 15.4f, 14.8f), 2.2f, 2.2f, busFill)
+                c.drawRoundRect(RectF(3.3f, 6.2f, 4.5f, 9.0f), 0.5f, 0.5f, busFill)
+                c.drawRoundRect(RectF(15.5f, 6.2f, 16.7f, 9.0f), 0.5f, 0.5f, busFill)
+                c.drawRoundRect(RectF(5.8f, 14.2f, 7.6f, 16.5f), 0.7f, 0.7f, busFill)
+                c.drawRoundRect(RectF(12.4f, 14.2f, 14.2f, 16.5f), 0.7f, 0.7f, busFill)
+                c.drawRoundRect(RectF(5.7f, 5.2f, 14.3f, 10.1f), 1.1f, 1.1f, bgFill)
+                c.drawCircle(6.8f, 12.6f, 0.95f, bgFill)
+                c.drawCircle(13.2f, 12.6f, 0.95f, bgFill)
+            } else {
+                // Metro: line-color circle + solid streamlined metro front + pantograph + splayed rails
+                val bgFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = bg
+                    style = Paint.Style.FILL
+                }
+                c.drawCircle(10f, 10f, 10f, bgFill)
+                val fg = fgFor(bg)
+                val fgFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = fg
+                    style = Paint.Style.FILL
+                }
+                c.drawRoundRect(RectF(7.8f, 2.7f, 12.2f, 3.8f), 0.55f, 0.55f, fgFill)
+                c.drawRoundRect(RectF(5.4f, 4.3f, 14.6f, 14.6f), 2.8f, 2.8f, fgFill)
+                c.drawRoundRect(RectF(6.6f, 5.6f, 13.4f, 10.0f), 1.5f, 1.5f, bgFill)
+                c.drawCircle(7.6f, 12.4f, 0.85f, bgFill)
+                c.drawCircle(12.4f, 12.4f, 0.85f, bgFill)
+                val railStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = fg
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.35f
+                    strokeCap = Paint.Cap.ROUND
+                }
+                c.drawLine(7.8f, 15.0f, 5.9f, 17.5f, railStroke)
+                c.drawLine(12.2f, 15.0f, 14.1f, 17.5f, railStroke)
+            }
+            return@cached bmp
+        }
         if (kind == BadgeKind.ALERT) {
             val innerSz = if (sizeDp <= 24f) sz.toFloat() else sz * (44f / 48f)
             val pad = (sz - innerSz) / 2f
@@ -1466,7 +1558,7 @@ internal object AmapTransitFocus {
 
     /** 48dp concentric G2 squircle (13dp radius) line badge. Buses use B2-2 (soft white + bottom blue band). */
     private fun cachedBadge(main: String, sub: String, bg: Int, isBus: Boolean, dark: Boolean, d: Float): Bitmap {
-        val key = "badge3|$main|$sub|$bg|$isBus|$dark"
+        val key = "badge4|$main|$sub|$bg|$isBus|$dark"
         return cached(key) {
             val sz = (48f * d).roundToInt().coerceAtLeast(48)
             val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
@@ -1510,7 +1602,22 @@ internal object AmapTransitFocus {
             p.color = textColor
             p.textAlign = Paint.Align.CENTER
             p.typeface = Typeface.create("mipro-medium", Typeface.BOLD)
-            if (sub.isNotEmpty() && !isBus) {
+            if (sub.isNotEmpty() && isBus) {
+                val usableH = sz - bandH
+                val mainSp = when {
+                    main.length <= 2 -> 18f
+                    main.length == 3 -> 15f
+                    else -> 12.5f
+                }
+                p.textSize = mainSp * d
+                val b1 = Rect()
+                p.getTextBounds(main, 0, main.length, b1)
+                c.drawText(main, sz / 2f, usableH * 0.40f - b1.exactCenterY(), p)
+                p.textSize = 9.5f * d
+                val b2 = Rect()
+                p.getTextBounds(sub, 0, sub.length, b2)
+                c.drawText(sub, sz / 2f, usableH * 0.78f - b2.exactCenterY(), p)
+            } else if (sub.isNotEmpty()) {
                 p.textSize = 18.5f * d
                 val fm1 = p.fontMetrics
                 c.drawText(main, sz / 2f, sz * 0.44f - (fm1.ascent + fm1.descent) / 2f, p)
@@ -1708,6 +1815,31 @@ internal object AmapTransitFocus {
         var thumbX = padX
         var activeSeg = segs.first()
 
+        var activeJunction = -1
+        if (track.atTransfer && segs.size > 1) {
+            var cum = 0f
+            var bestDist = Float.MAX_VALUE
+            for (i in 0 until segs.size - 1) {
+                cum += segs[i].stops
+                val dist = abs(track.doneStops - cum)
+                if (dist < bestDist) {
+                    bestDist = dist
+                    activeJunction = i
+                }
+            }
+        }
+        var activeSegIdx = segs.lastIndex
+        if (!track.atTransfer) {
+            var cum = 0f
+            for (i in segs.indices) {
+                if (track.doneStops <= cum + segs[i].stops) {
+                    activeSegIdx = i
+                    break
+                }
+                cum += segs[i].stops
+            }
+        }
+
         data class Placed(val seg: TrackSegment, val left: Float, val width: Float)
         val placed = ArrayList<Placed>(segs.size)
 
@@ -1727,10 +1859,12 @@ internal object AmapTransitFocus {
             p.color = if (dark) 0x29ffffff else 0x1f11141a
             c.drawRoundRect(barRect, barR, barR, p)
 
-            // Ridden solid segment
+            // Ridden solid segment (dim past completed segments, highlight active segment)
             if (ratio > 0f) {
                 val fillW = max(barH, segW * ratio).coerceAtMost(segW)
-                p.color = if (seg.isBus) (if (dark) BUS_SOFT_WHITE_DARK else BUS_TRACK_LIGHT) else seg.color
+                val baseColor = if (seg.isBus) (if (dark) BUS_SOFT_WHITE_DARK else BUS_TRACK_LIGHT) else seg.color
+                val completed = (track.atTransfer && i <= activeJunction) || (!track.atTransfer && i < activeSegIdx)
+                p.color = if (completed) withAlpha(baseColor, 0.45f) else baseColor
                 c.drawRoundRect(RectF(cursor, barTop, cursor + fillW, barTop + barH), barR, barR, p)
             }
 
@@ -1740,30 +1874,27 @@ internal object AmapTransitFocus {
         }
 
         // Transfer junction dots
-        var activeJunction = -1
-        if (track.atTransfer && placed.size > 1) {
-            var cum = 0f
-            var bestDist = Float.MAX_VALUE
-            for (i in 0 until placed.size - 1) {
-                cum += placed[i].seg.stops
-                val dist = abs(track.doneStops - cum)
-                if (dist < bestDist) {
-                    bestDist = dist
-                    activeJunction = i
-                }
-            }
-        }
+        var cumStops = 0f
         for (i in 0 until placed.size - 1) {
+            cumStops += placed[i].seg.stops
             val tx = placed[i].left + placed[i].width + gap / 2f
             if (track.atTransfer && i == activeJunction) {
+                val nextSeg = placed[i + 1].seg
+                val nextColor = if (nextSeg.isBus) BUS_COLOR else nextSeg.color
                 p.style = Paint.Style.FILL
-                p.color = withAlpha(Color.WHITE, 0.28f)
-                c.drawCircle(tx, barMidY, 6.2f * d, p)
+                p.color = withAlpha(nextColor, 0.30f)
+                c.drawCircle(tx, barMidY, 6.8f * d, p)
                 p.color = Color.WHITE
-                c.drawCircle(tx, barMidY, 3.8f * d, p)
+                c.drawCircle(tx, barMidY, 4.6f * d, p)
+                p.color = nextColor
+                c.drawCircle(tx, barMidY, 2.2f * d, p)
+            } else if (cumStops <= track.doneStops) {
+                p.style = Paint.Style.FILL
+                p.color = withAlpha(if (dark) Color.WHITE else 0xff1e293b.toInt(), 0.40f)
+                c.drawCircle(tx, barMidY, 2.2f * d, p)
             } else {
                 p.style = Paint.Style.FILL
-                p.color = if (dark) 0x8cffffff.toInt() else 0x801e293b.toInt()
+                p.color = withAlpha(if (dark) Color.WHITE else 0xff1e293b.toInt(), 0.75f)
                 c.drawCircle(tx, barMidY, 2.5f * d, p)
             }
         }

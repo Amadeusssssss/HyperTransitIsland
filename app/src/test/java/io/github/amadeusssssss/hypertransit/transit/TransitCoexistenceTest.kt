@@ -66,4 +66,36 @@ class TransitCoexistenceTest {
         val riding = m.rideStatus(remain = 1, last = false, over = false, named = true, now = 3000L, tipType = 16)
         assertEquals(AmapTransitCard.NEXT_DESTINATION, riding.status)
     }
+
+    @Test
+    fun `yields to native 1236 walk island only during walk-related stages`() {
+        assertTrue(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_WALK_NAVI, walkIslandUp = false))
+        assertTrue(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_WALK, walkIslandUp = true))
+        assertTrue(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_TRANSFER, walkIslandUp = true))
+        assertTrue(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_ARRIVAL, walkIslandUp = true))
+
+        assertFalse(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_WALK, walkIslandUp = false))
+        assertFalse(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_WAITING, walkIslandUp = true))
+        assertFalse(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_RIDING, walkIslandUp = true))
+        assertFalse(
+            AmapTransitIsland.shouldYieldToNativeWalk(
+                AmapTransitCard.Card.KIND_WALK_NAVI,
+                walkIslandUp = true,
+                simulating = true,
+            )
+        )
+    }
+
+    @Test
+    fun `mock location injector stays disabled until explicitly enabled`() {
+        AmapMockLocation.setDebugEnabled(false)
+        assertFalse(AmapMockLocation.debugEnabled)
+        assertEquals("mock_loc|err|disabled", AmapMockLocation.inject(30.0, 120.0, 5.0f, 0.0f))
+
+        AmapMockLocation.setDebugEnabled(true)
+        AmapMockLocation.allowMock = true
+        AmapMockLocation.setDebugEnabled(false)
+        assertFalse(AmapMockLocation.debugEnabled)
+        assertFalse(AmapMockLocation.allowMock)
+    }
 }

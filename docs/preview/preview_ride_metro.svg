@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 190" width="360" height="190">
+  <rect width="360" height="190" rx="22" fill="#0B0D12"/>
+  <!-- Top OLED capsule -->
+  <rect x="78" y="10" width="204" height="30" rx="15" fill="#000000" stroke="#1E2430" stroke-width="1"/>
+  <!-- Streamlined Metro 20dp circle icon -->
+  <g transform="translate(87,15)">
+    <circle cx="10" cy="10" r="10" fill="#0065B3"/>
+    <rect x="7.8" y="2.7" width="4.4" height="1.1" rx="0.55" fill="#FFFFFF"/>
+    <rect x="5.4" y="4.3" width="9.2" height="10.3" rx="2.8" fill="#FFFFFF"/>
+    <rect x="6.6" y="5.6" width="6.8" height="4.4" rx="1.5" fill="#0065B3"/>
+    <circle cx="7.6" cy="12.4" r="0.85" fill="#0065B3"/>
+    <circle cx="12.4" cy="12.4" r="0.85" fill="#0065B3"/>
+    <line x1="7.8" y1="15" x2="5.9" y2="17.5" stroke="#FFFFFF" stroke-width="1.35" stroke-linecap="round"/>
+    <line x1="12.2" y1="15" x2="14.1" y2="17.5" stroke="#FFFFFF" stroke-width="1.35" stroke-linecap="round"/>
+  </g>
+  <text x="113" y="28.5" font-family="-apple-system,PingFang SC,sans-serif" font-size="12" font-weight="500" fill="#FFFFFF">下一站</text>
+  <text x="270" y="28.5" text-anchor="end" font-family="-apple-system,PingFang SC,sans-serif" font-size="12" font-weight="500" fill="#FFFFFF">中心广场</text>
+  <!-- Expanded focus card -->
+  <rect x="8" y="54" width="344" height="124" rx="24" fill="#1C2029" stroke="#2D3342" stroke-width="1"/>
+  <rect x="16" y="72" width="48" height="48" rx="13" fill="#0065B3"/>
+  <text x="40" y="103" text-anchor="middle" font-family="-apple-system,PingFang SC,sans-serif" font-size="21.5" font-weight="700" fill="#FFFFFF">2</text>
+  <text x="76" y="88" font-family="-apple-system,PingFang SC,sans-serif" font-size="15" fill="#9CA3AF">下一站</text>
+  <text x="126" y="88" font-family="-apple-system,PingFang SC,sans-serif" font-size="16" font-weight="600" fill="#FFFFFF">中心广场</text>
+  <text x="336" y="87" text-anchor="end" font-family="-apple-system,PingFang SC,sans-serif" font-size="12" fill="#9CA3AF">14:28到达</text>
+  <text x="76" y="111" font-family="-apple-system,PingFang SC,sans-serif" font-size="12.5" fill="#D1D5DB">4站后 市民中心换乘</text>
+  <rect x="196" y="97" width="42" height="18" rx="6" fill="#EDF2FA"/>
+  <rect x="196" y="112.8" width="42" height="2.2" rx="1" fill="#246BFF"/>
+  <text x="217" y="109.5" text-anchor="middle" font-family="-apple-system,PingFang SC,sans-serif" font-size="10.5" font-weight="700" fill="#153263">102路</text>
+  <!-- Multi-segment track -->
+  <rect x="16" y="148" width="176" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.16"/>
+  <rect x="198" y="148" width="142" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.16"/>
+  <rect x="16" y="148" width="106" height="6" rx="3" fill="#0065B3"/>
+  <circle cx="195" cy="151" r="2.5" fill="#FFFFFF" fill-opacity="0.75"/>
+  <circle cx="122" cy="151" r="5.2" fill="#FFFFFF" stroke="#0065B3" stroke-width="2"/>
+</svg>

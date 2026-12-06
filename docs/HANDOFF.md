@@ -38,22 +38,28 @@
   - 状态：`adb shell am broadcast -a io.github.amadeusssssss.hypertransit.SYSUI_PROBE -p com.android.systemui --es op status`
   - 内存日志：`adb shell am broadcast -a io.github.amadeusssssss.hypertransit.SYSUI_PROBE -p com.android.systemui --es op log --es grep "" --ei max 40`
 - **全自动沿高德轨迹巡航（免 RouteSim）**：
-  - 高德里点「开始导航」后，运行 `pwsh -File tools/auto-drive.ps1`：自动拉取真实 `type 24` 计划坐标并沿线喂系统模拟 GPS（通过 `AMAP_PROBE --es transit mock_allow --ez on true/false` 临时放行，结束后自动清理并拉取 100 条日志）。
+  - 高德里点「开始导航」后，运行 `pwsh -File tools/auto-drive.ps1`（支持 `-StepMeters 25 -IntervalMs 1100` 等慢速参数）：自动拉取真实 `type 24` 计划坐标并通过高德进程内 `AmapMockLocation`（`AMAP_PROBE --es transit mock_loc`）沿线注入定位并屏蔽室内 Wi-Fi/基站干扰，结束后自动清理并拉取 100 条日志。
 
 ## 5. 变更记录与验证状态
 - **2026-12-06**：
   - 完成从 `HyperMusicCover` 独立拆分、配置便携 JDK 21、补齐 GitHub Actions 与共存单测。
   - 新增仿 HMC 风格的 miuix 设置界面（含「重启作用域」与双进程注入状态实时探测）、`Xp` 100 条内存环形日志与 `AMAP_PROBE` / `SYSUI_PROBE` ADB 调试接口。
   - 修复真机首轮模拟暴露的 4 个问题：1 站直达短程收到 `tipType=16/8` 后切入乘车态、`dismissAll` 复位 `navigating`、内存日志补全 `pill / L1 / L2 / L3 / ETA / footer`、精简设置页只保留一个「重启作用域」按钮。
+  - 新增 `AmapMockLocation` 进程内调试定位注入并升级 `tools/auto-drive.ps1`，完成单段短程、公交+双地铁、四段混合、三段纯地铁、三段纯公交全量真机巡航测试（详见 [TEST_REPORT_2026-12-06.md](TEST_REPORT_2026-12-06.md)）。
 - **本地验证**：
   - `.\gradlew.bat testDebugUnitTest assembleRelease --no-daemon`：47/47 单测通过，`BUILD SUCCESSFUL`。
-- **真机全链路验收（2026-12-06，无线 ADB `192.168.31.206:32779`）**：
+- **真机全链路验收（2026-12-06，无线 ADB `<device-ip>:<port>`）**：
   - `SYSUI_PROBE status`：`version=0.1.0`、`focus hooked=true`、`rideExit installed=true`。
-  - 新版 Showcase 日志验证通过：`pill=[...] L1=[...] L2=[...] L3=[...] footer=[...]` 全量输出正常。
+  - 新版 Showcase 与 5 组真实高德多形态路线全量巡航日志验证通过。
 
 ## 6. 下一步待办
-- **文案细节打磨（已从 12:39~12:50 实测全量日志确认）**：
-  - 即将下车卡片 L3 过滤纯「正常」字样（仅在出站口异常状态时显示，避免 `L3=[正常]`）。
-  - 站内换乘走完最后几米、实时剩余距离归零后，不要回退成静态计划总距离（避免 `剩 15米` 跳回 `135米 · 约2分钟`）。
-- 用自动化方式覆盖多段复杂路线测试（三段地铁、地铁+公交、三段公交）。
+- **集中打磨修复清单（详见 [TEST_REPORT_2026-12-06.md](TEST_REPORT_2026-12-06.md) 第三节 `#1 ~ #7`）**：
+  - `#1` 即将下车卡片 `L3` 过滤纯「正常」（保留 `只出不进` 等异常状态）。
+  - `#2` 站内换乘实时剩余距离归零后，不再回弹成静态计划总距离。
+  - `#3` 长站名触发 `eta=xx:xx到` 末字截断优化（避免出现半个词「到」）。
+  - `#4` 换乘胶囊右侧方向统一保留「往」前缀（修复 `机场北(T2)` / `广州南站总站` 缺 `往`）。
+  - `#5` 较长公交线路名换乘胶囊截断优化（如 `B7路快线` → `B7路快`）。
+  - `#6` 同站/极近公交站换乘（`<= 15m`）改显示 `同站换乘`，避免 `站内换乘 1米` / `站外步行 1米`。
+  - `#7` 重绘 20dp 公交/地铁胶囊圆标（`AmapTransitFocus.cachedCircleIcon`），拉开两者视觉区分度。
+- 在模块设置页增加「进程内模拟定位调试开关」（便于真机免外部工具直接模拟定位调试）。
 - 向上游 `HyperMusicCover` 提轻量 PR（检测到独立模块时自动退让，可选增强）；积累 2~3 个稳定迭代后按主题拆小 PR 反哺上游。

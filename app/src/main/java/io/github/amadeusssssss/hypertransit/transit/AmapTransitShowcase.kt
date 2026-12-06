@@ -18,8 +18,6 @@ internal object AmapTransitShowcase {
 
     private fun buildSteps(): List<Step> = listOf(
         Step("01 出门步行（静默）", "", silentWalk()),
-        Step("02a 步行导航中（正常）", "", walkNavi(weakGps = false)),
-        Step("02b 步行导航中（弱GPS）", "", walkNavi(weakGps = true)),
         Step("03 候车 · 单线路地铁", "2", loopMetro(cur = 1, status = "2", remain = 5,
             remainMsg = "28分钟·14:28到达")),
         Step("04a 候车 · 单线路公交", "2", busToSubway(cur = 1, status = "2", remain = 6,
@@ -39,7 +37,6 @@ internal object AmapTransitShowcase {
         Step("10 到站出站（末段步行）", "7", loopMetro(cur = 2, status = "7", remain = 0,
             legPercent = 1.0)),
         Step("11a 到达终点", AmapTransitCard.ARRIVE_FINAL_DESTINATION, finalDestination()),
-        Step("11b 行程偏航", "3", offRouteRiding()),
     )
 
     private fun silentWalk(): String {
@@ -63,49 +60,6 @@ internal object AmapTransitShowcase {
             dest = "市图书馆",
             groupRemainDist = 420,
             groupRemainTime = 360,
-            legs = listOf(walkLeg(420, 360, current = true), line11),
-        )
-    }
-
-    private fun walkNavi(weakGps: Boolean): String {
-        val rt = rtItem("3分钟", "2站", "11号线内环", "西湖公园")
-        val line11 = leg(
-            type = AmapTransitCard.SUBWAY,
-            line = "11号线内环",
-            dir = "西湖公园",
-            bg = "#F9BE58",
-            on = "青松站",
-            via = listOf("翠竹", "东湖", "明月", "清风"),
-            off = "中心广场",
-            remain = 5,
-            current = false,
-            inport = "A口",
-            realtime = listOf(rt),
-        )
-        val wn = JSONObject().apply {
-            if (weakGps) {
-                put("first_desc", "直行")
-                put("second_desc", "前往青松站(A口)")
-                put("route_remain_dist", 320)
-                put("route_remain_time", 240)
-                put("gpsSignalStatus", 0)
-                put("icon", 9)
-            } else {
-                put("first_desc", "97米后左转")
-                put("second_desc", "进入青松路")
-                put("remain_length", 97)
-                put("route_remain_dist", 420)
-                put("route_remain_time", 360)
-                put("gpsSignalStatus", 1)
-                put("icon", 2)
-            }
-            put("eta_desc", "21:18")
-        }
-        return trip(
-            status = "",
-            origin = "青松站",
-            dest = "市图书馆",
-            walkNavi = wn,
             legs = listOf(walkLeg(420, 360, current = true), line11),
         )
     }
@@ -304,27 +258,6 @@ internal object AmapTransitShowcase {
             dest = "市图书馆",
             totalDuration = 2100.0,
             legs = listOf(line2, walkLeg(331, 340, false)),
-        )
-    }
-
-    private fun offRouteRiding(): String {
-        val bus = leg(
-            type = AmapTransitCard.BUS,
-            line = "102路",
-            dir = "中心客运站",
-            bg = "#2E7BFF",
-            on = "人民公园",
-            via = listOf("新华路", "科技大道", "高新二路"),
-            off = "中心客运站",
-            remain = 3,
-            current = true,
-        )
-        return trip(
-            status = "3",
-            origin = "人民公园",
-            dest = "中心客运站",
-            offRoute = true,
-            legs = listOf(bus),
         )
     }
 
