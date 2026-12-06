@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">HyperTransitIsland</string>
+    <string name="module_description">Standalone Amap bus &amp; subway Super Island module, compatible with HyperMusicCover.</string>
+    <string name="status_active">Module active (LSPosed API %1$d)</string>
+    <string name="status_inactive">Module inactive. Enable it in LSPosed for Amap and SystemUI.</string>
+    <string name="hmc_detected">HyperMusicCover detected: auto-takeover and lock-screen sync enabled</string>
+    <string name="amap_missing">Amap (com.autonavi.minimap) not installed</string>
+    <string name="section_core">Core Features</string>
+    <string name="pref_enabled">Enable Transit Super Island</string>
+    <string name="pref_enabled_summary">Bridge Amap 103/113 channels into v7 Super Island</string>
+    <string name="pref_wait_countdown">Show wait countdown in pill</string>
+    <string name="pref_wait_countdown_summary">Display arrival minutes in waiting capsule</string>
+    <string name="section_coexist">HyperMusicCover Coexistence</string>
+    <string name="pref_takeover_hmc">Auto-takeover legacy HMC island</string>
+    <string name="pref_takeover_hmc_summary">Suppress duplicate 1239 notifications from upstream HMC</string>
+    <string name="pref_forward_hmc">Sync trip to HMC lock screen</string>
+    <string name="pref_forward_hmc_summary">Forward entity JSON to HMC AmapTransitScene</string>
+    <string name="section_demo">Showcase &amp; Diagnostics</string>
+    <string name="btn_prev_step">Prev</string>
+    <string name="btn_next_step">Next</string>
+    <string name="btn_stop_demo">Stop</string>
+    <string name="btn_dump_capture">Dump Capture</string>
+    <string name="demo_step_fmt">Step: %1$s (%2$d / %3$d)</string>
+    <string name="demo_idle">Tap Next to drive the 15-step Super Island showcase inside Amap</string>
+</resources>
