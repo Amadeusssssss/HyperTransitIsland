@@ -45,11 +45,12 @@ jobs:
 
       - name: Rename APK and compute SHA256
         run: |
-          cd app/build/outputs/apk/release
           VERSION="${GITHUB_REF_NAME}"
           if [[ "$VERSION" != v* ]]; then
-            VERSION="v0.1.0"
+            RAW_VER=$(grep -oE '"[0-9]+\.[0-9]+\.[0-9]+"' app/build.gradle.kts | head -n 1 | tr -d '"')
+            VERSION="v${RAW_VER:-0.1.1}"
           fi
+          cd app/build/outputs/apk/release
           mv app-release.apk "HyperTransitIsland-${VERSION}-release.apk"
           sha256sum "HyperTransitIsland-${VERSION}-release.apk" > SHA256SUMS.txt
 
@@ -69,8 +70,8 @@ jobs:
           LANZOU_PHPDISK_INFO: ${{ secrets.LANZOU_PHPDISK_INFO }}
           LANZOU_USERNAME: ${{ secrets.LANZOU_USERNAME }}
           LANZOU_PASSWORD: ${{ secrets.LANZOU_PASSWORD }}
-          LANZOU_FOLDER_ID: ${{ secrets.LANZOU_FOLDER_ID }}
-          LANZOU_FOLDER_NAME: ${{ secrets.LANZOU_FOLDER_NAME }}
+          LANZOU_FOLDER_ID: ${{ vars.LANZOU_FOLDER_ID || secrets.LANZOU_FOLDER_ID }}
+          LANZOU_FOLDER_NAME: ${{ vars.LANZOU_FOLDER_NAME || secrets.LANZOU_FOLDER_NAME }}
           GH_SECRETS_TOKEN: ${{ secrets.GH_SECRETS_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
