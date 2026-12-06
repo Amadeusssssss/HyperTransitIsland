@@ -101,7 +101,15 @@ def main() -> int:
         return 1
 
     folder_id = _resolve_folder_id(client)
-    print(f"Uploading {os.path.basename(apk_path)} to folder_id={folder_id}...")
+    filename = os.path.basename(apk_path)
+    existing = client.get_file_list(folder_id) or []
+    for item in existing:
+        name = getattr(item, "name", None) or (item.get("name") if isinstance(item, dict) else None)
+        if name == filename:
+            print(f"File '{filename}' already exists in folder_id={folder_id}; skipping upload.")
+            return 0
+
+    print(f"Uploading {filename} to folder_id={folder_id}...")
     result = client.upload_file(apk_path, folder_id=folder_id)
     code = result[0] if isinstance(result, tuple) else result
     if code != LanZouCloud.SUCCESS:
