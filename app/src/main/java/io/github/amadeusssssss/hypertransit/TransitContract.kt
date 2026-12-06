@@ -12,6 +12,7 @@ object TransitContract {
     const val PKG_HMC = "com.github.zyl6932.HyperMusicCover"
 
     const val ACTION_AMAP_PROBE = "io.github.amadeusssssss.hypertransit.AMAP_PROBE"
+    const val ACTION_SYSUI_PROBE = "io.github.amadeusssssss.hypertransit.SYSUI_PROBE"
     const val ACTION_RIDE_EXIT = "io.github.amadeusssssss.hypertransit.RIDE_EXIT"
 
     const val CHANNEL_ID = "ht_transit"

@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
+import io.github.amadeusssssss.hypertransit.BuildConfig
 import io.github.amadeusssssss.hypertransit.TransitContract
 import io.github.amadeusssssss.hypertransit.Xp
 import java.util.concurrent.atomic.AtomicBoolean
@@ -104,12 +106,27 @@ internal object AmapHost {
             AmapTransitShare.forwardHmcLockscreen = i.getBooleanExtra(TransitContract.KEY_FORWARD_HMC, true)
         }
         val op = i.getStringExtra("transit")
-        if (op != null) {
-            val out = AmapTransitShare.probe(op, i.getStringExtra("json") ?: "")
-            if (receiver.isOrderedBroadcast) receiver.setResultData(out)
-        } else if (receiver.isOrderedBroadcast) {
-            receiver.setResultData(AmapTransitShare.describe())
+        val out = when (op) {
+            "ping" -> "ok|${BuildConfig.VERSION_NAME}|pid=${Process.myPid()}"
+            "log" -> {
+                val grep = i.getStringExtra("grep") ?: ""
+                val max = i.getIntExtra("max", 40)
+                Xp.tail(grep, max)
+            }
+            "status" -> statusSummary()
+            null -> statusSummary()
+            else -> AmapTransitShare.probe(op, i.getStringExtra("json") ?: "")
         }
+        if (receiver.isOrderedBroadcast) receiver.setResultData(out)
+    }
+
+    private fun statusSummary(): String = buildString {
+        append("version=").append(BuildConfig.VERSION_NAME)
+        append(" pid=").append(Process.myPid())
+        append(" takeoverHmc=").append(AmapTransitIsland.takeoverHmc)
+        append(" forwardHmc=").append(AmapTransitShare.forwardHmcLockscreen)
+        append(" waitCountdown=").append(AmapTransitFocus.waitCountdownInPill)
+        append('\n').append(AmapTransitShare.describe())
     }
 
     fun mainHandler(): Handler = Handler(Looper.getMainLooper())

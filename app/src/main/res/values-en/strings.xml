@@ -1,10 +1,19 @@
 <resources>
     <string name="app_name">HyperTransitIsland</string>
     <string name="module_description">Standalone Amap bus &amp; subway Super Island module, compatible with HyperMusicCover.</string>
-    <string name="status_active">Module active (LSPosed API %1$d)</string>
-    <string name="status_inactive">Module inactive. Enable it in LSPosed for Amap and SystemUI.</string>
-    <string name="hmc_detected">HyperMusicCover detected: auto-takeover and lock-screen sync enabled</string>
+    <string name="status_active">LSPosed service connected (API %1$d)</string>
+    <string name="status_inactive">LSPosed service not connected. Enable the module in LSPosed.</string>
+    <string name="status_sysui_format">SystemUI: %1$s</string>
+    <string name="status_amap_format">Amap: %1$s</string>
+    <string name="status_injected">Injected (%1$s)</string>
+    <string name="status_not_injected">No response (restart scope or open Amap)</string>
+    <string name="hmc_detected">HyperMusicCover detected: auto-takeover &amp; lock-screen sync on</string>
     <string name="amap_missing">Amap (com.autonavi.minimap) not installed</string>
+    <string name="btn_refresh">Refresh</string>
+    <string name="btn_restart_scope">Restart Scope</string>
+    <string name="restarting_scope">Restarting Amap and SystemUI…</string>
+    <string name="restart_scope_ok">Restarted Amap and SystemUI</string>
+    <string name="restart_scope_fail">Restart failed: root (su) permission required</string>
     <string name="section_core">Core Features</string>
     <string name="pref_enabled">Enable Transit Super Island</string>
     <string name="pref_enabled_summary">Bridge Amap 103/113 channels into v7 Super Island</string>
@@ -15,11 +24,17 @@
     <string name="pref_takeover_hmc_summary">Suppress duplicate 1239 notifications from upstream HMC</string>
     <string name="pref_forward_hmc">Sync trip to HMC lock screen</string>
     <string name="pref_forward_hmc_summary">Forward entity JSON to HMC AmapTransitScene</string>
-    <string name="section_demo">Showcase &amp; Diagnostics</string>
+    <string name="section_demo">Showcase &amp; Maintenance</string>
+    <string name="showcase_title">Super Island 15-Step Showcase</string>
+    <string name="showcase_summary">Drive all v7 island card states inside Amap</string>
+    <string name="showcase_progress">Step %1$d / %2$d: %3$s</string>
+    <string name="showcase_unreached">Amap not running or module not injected</string>
+    <string name="btn_start_demo">Start</string>
     <string name="btn_prev_step">Prev</string>
     <string name="btn_next_step">Next</string>
     <string name="btn_stop_demo">Stop</string>
-    <string name="btn_dump_capture">Dump Capture</string>
-    <string name="demo_step_fmt">Step: %1$s (%2$d / %3$d)</string>
-    <string name="demo_idle">Tap Next to drive the 15-step Super Island showcase inside Amap</string>
+    <string name="restart_scope_title">Restart All Scope</string>
+    <string name="restart_scope_summary">Restart Amap and SystemUI so module changes take effect</string>
+    <string name="dump_capture_title">Dump Amap Capture</string>
+    <string name="dump_capture_summary">Write recorded 103/113 payloads to Amap files dir</string>
 </resources>

@@ -57,9 +57,14 @@ internal object RideCodeExit {
 
     private val main = Handler(Looper.getMainLooper())
     private var lastTop: ComponentName? = null
+    @Volatile private var installed = false
+    @Volatile private var lastEvent = ""
+
+    fun describe(): String = "rideExit installed=$installed last=$lastEvent"
 
     /** SystemUI's loader. Each hook stands on its own. */
     fun install(cl: ClassLoader) {
+        installed = true
         runCatching {
             Xp.hookAll("sysui.ride_exit.top_activity", Xp.findClass(TOP_OBSERVER, cl), "updateTopActivity") { chain ->
                 val out = chain.proceed()
@@ -112,6 +117,7 @@ internal object RideCodeExit {
     }.getOrNull()
 
     private fun tell(how: String, why: String, from: String = "", to: String = "") {
+        lastEvent = why
         val ctx = appContext() ?: return
         Xp.log(TAG + why)
         runCatching {

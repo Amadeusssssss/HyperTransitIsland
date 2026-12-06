@@ -28,11 +28,25 @@
 - [AmapFocus.java](app/src/main/java/io/github/amadeusssssss/hypertransit/transit/AmapFocus.java) & [RideCodeExit.kt](app/src/main/java/io/github/amadeusssssss/hypertransit/transit/RideCodeExit.kt)：SystemUI 侧焦点授权放行与出站事件广播。
 - [MainActivity.kt](app/src/main/java/io/github/amadeusssssss/hypertransit/MainActivity.kt)：Compose + miuix 轻量设置与 15 步 Showcase 调试页。
 
-## 4. 变更记录与验证状态
-- **2026-12-06**：完成从 `HyperMusicCover` 独立拆分、配置便携 JDK 21、补齐 GitHub Actions 与共存单测。
+## 4. ADB 免导出调试接口
+模块在两个作用域进程内均注册了 `RECEIVER_EXPORTED` 有序广播，可直接通过 ADB 读取实时状态与内存环形日志（最近 100 条）：
+- **高德进程**：
+  - 状态：`adb shell am broadcast -a io.github.amadeusssssss.hypertransit.AMAP_PROBE -p com.autonavi.minimap --es transit status`
+  - 内存日志：`adb shell am broadcast -a io.github.amadeusssssss.hypertransit.AMAP_PROBE -p com.autonavi.minimap --es transit log --es grep "" --ei max 40`
+  - Showcase 演示：`adb shell am broadcast -a io.github.amadeusssssss.hypertransit.AMAP_PROBE -p com.autonavi.minimap --es transit showcase --es json 0`（结束：`--es transit end`）
+- **SystemUI 进程**：
+  - 状态：`adb shell am broadcast -a io.github.amadeusssssss.hypertransit.SYSUI_PROBE -p com.android.systemui --es op status`
+  - 内存日志：`adb shell am broadcast -a io.github.amadeusssssss.hypertransit.SYSUI_PROBE -p com.android.systemui --es op log --es grep "" --ei max 40`
+
+## 5. 变更记录与验证状态
+- **2026-12-06**：
+  - 完成从 `HyperMusicCover` 独立拆分、配置便携 JDK 21、补齐 GitHub Actions 与共存单测。
+  - 新增仿 HMC 风格的 miuix 设置界面（含「重启作用域」与双进程注入状态实时探测）、`Xp` 100 条内存环形日志与 `AMAP_PROBE` / `SYSUI_PROBE` ADB 调试接口。
 - **本地验证**：
-  - `.\gradlew.bat testDebugUnitTest --no-daemon`：46/46 通过（`AmapTransitCardTest` 14、`AmapTransitFocusTest` 28、`TransitCoexistenceTest` 4），0 失败、0 跳过。
-  - `.\gradlew.bat assembleRelease --no-daemon`：`BUILD SUCCESSFUL`，生成 `app/build/outputs/apk/release/app-release.apk`（0.94 MB）。
+  - `.\gradlew.bat testDebugUnitTest assembleRelease --no-daemon`：46/46 单测通过，`BUILD SUCCESSFUL`（`app-release.apk` 0.94 MB）。
+- **真机安装验证（2026-12-06）**：
+  - 无线 ADB 覆盖安装成功，新版 `MainActivity` 启动无崩溃。
+  - 模块刚安装尚未在 LSPosed 启用，待用户在 LSPosed 勾选高德与系统界面并点页面「重启作用域」后即可用上述 ADB 接口直接验收。
 
 ## 5. 下一步待办
 - 真机安装验证：勾选高德地图与系统界面，确认 15 步 Showcase 与实际导航表现，以及与原版 HMC 同时开启时的共存/锁屏转发效果。

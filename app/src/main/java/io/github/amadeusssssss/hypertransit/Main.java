@@ -3,6 +3,7 @@ package io.github.amadeusssssss.hypertransit;
 import io.github.amadeusssssss.hypertransit.transit.AmapFocus;
 import io.github.amadeusssssss.hypertransit.transit.AmapHost;
 import io.github.amadeusssssss.hypertransit.transit.RideCodeExit;
+import io.github.amadeusssssss.hypertransit.transit.SysuiHost;
 import io.github.libxposed.api.XposedModule;
 
 /**
@@ -32,6 +33,11 @@ public class Main extends XposedModule {
                 RideCodeExit.INSTANCE.install(cl);
             } catch (Throwable t) {
                 Xp.w(TAG + "RideCodeExit install failed: " + t);
+            }
+            try {
+                SysuiHost.INSTANCE.install(cl);
+            } catch (Throwable t) {
+                Xp.w(TAG + "SysuiHost install failed: " + t);
             }
         } else if (TransitContract.PKG_AMAP.equals(pkg)) {
             try {

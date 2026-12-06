@@ -7,7 +7,10 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,6 +24,8 @@ import io.github.libxposed.api.XposedModule;
 public final class Xp {
 
     private static final String LOG_TAG = "HyperTransit";
+    private static final int RING_CAP = 100;
+    private static final ArrayDeque<String> RING = new ArrayDeque<>(RING_CAP);
     private static volatile XposedModule sModule;
 
     private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Field>> FIELDS =
@@ -61,6 +66,7 @@ public final class Xp {
     }
 
     private static void write(int priority, String msg) {
+        remember(priority, msg);
         XposedModule m = sModule;
         if (m != null) {
             try {
@@ -70,6 +76,38 @@ public final class Xp {
             }
         }
         Log.println(priority, LOG_TAG, msg);
+    }
+
+    private static void remember(int priority, String msg) {
+        String level = priority == Log.WARN ? "W" : (priority == Log.DEBUG ? "D" : "I");
+        String ts = new SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT).format(new Date());
+        String line = ts + " " + level + " " + msg;
+        synchronized (RING) {
+            if (RING.size() >= RING_CAP) RING.removeFirst();
+            RING.addLast(line);
+        }
+    }
+
+    public static String tail(String grep, int max) {
+        List<String> snapshot;
+        synchronized (RING) {
+            snapshot = new ArrayList<>(RING);
+        }
+        String needle = grep == null ? "" : grep;
+        int limit = max <= 0 ? RING_CAP : max;
+        List<String> matched = new ArrayList<>();
+        for (int i = snapshot.size() - 1; i >= 0 && matched.size() < limit; i--) {
+            String line = snapshot.get(i);
+            if (needle.isEmpty() || line.contains(needle)) {
+                matched.add(line);
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = matched.size() - 1; i >= 0; i--) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(matched.get(i));
+        }
+        return sb.toString();
     }
 
     public static Class<?> findClass(String name, ClassLoader loader) {

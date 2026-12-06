@@ -58,6 +58,10 @@ public final class AmapFocus {
     private AmapFocus() {
     }
 
+    public static String describe() {
+        return "focus hooked=" + sHooked.get() + " answered=" + sAnswered;
+    }
+
     /** Called from SystemUI's own loader: finds nothing there, and waits for the plugin's. */
     public static void install(ClassLoader cl) {
         try {

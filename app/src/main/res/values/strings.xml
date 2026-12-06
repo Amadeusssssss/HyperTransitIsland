@@ -1,10 +1,19 @@
 <resources>
     <string name="app_name">公交超级岛</string>
     <string name="module_description">高德地图公交/地铁导航超级岛（独立高频更新版），兼容 HyperMusicCover 共存。</string>
-    <string name="status_active">模块已激活（LSPosed API %1$d）</string>
-    <string name="status_inactive">模块未激活，请在 LSPosed 中勾选高德地图与系统界面</string>
-    <string name="hmc_detected">检测到 HyperMusicCover 已安装：已开启自动接管旧版公交岛与锁屏同步</string>
+    <string name="status_active">LSPosed 服务已连接（API %1$d）</string>
+    <string name="status_inactive">LSPosed 服务未连接，请在 LSPosed 中启用模块</string>
+    <string name="status_sysui_format">系统界面：%1$s</string>
+    <string name="status_amap_format">高德地图：%1$s</string>
+    <string name="status_injected">已注入（%1$s）</string>
+    <string name="status_not_injected">未响应（请重启对应作用域或先打开高德）</string>
+    <string name="hmc_detected">检测到 HyperMusicCover：已开启自动接管与锁屏同步</string>
     <string name="amap_missing">未检测到高德地图（com.autonavi.minimap）</string>
+    <string name="btn_refresh">刷新状态</string>
+    <string name="btn_restart_scope">重启作用域</string>
+    <string name="restarting_scope">正在重启高德与系统界面…</string>
+    <string name="restart_scope_ok">已重启高德地图与系统界面</string>
+    <string name="restart_scope_fail">重启失败：请授予 Root 权限（su）</string>
     <string name="section_core">核心功能</string>
     <string name="pref_enabled">启用公交/地铁超级岛</string>
     <string name="pref_enabled_summary">接管高德地图 103/113 通道并展示 v7 超级岛</string>
@@ -15,11 +24,17 @@
     <string name="pref_takeover_hmc_summary">拦截上游模块重复发出的 1239 通知，避免双岛闪烁</string>
     <string name="pref_forward_hmc">同步行程数据给 HMC 锁屏展示</string>
     <string name="pref_forward_hmc_summary">若同时使用 HMC 锁屏逐站页，将实时行程转发给它绘制</string>
-    <string name="section_demo">演示与调试</string>
+    <string name="section_demo">演示与维护</string>
+    <string name="showcase_title">超级岛 15 步演示</string>
+    <string name="showcase_summary">在高德进程内逐步触发各状态超级岛卡片</string>
+    <string name="showcase_progress">第 %1$d / %2$d 步：%3$s</string>
+    <string name="showcase_unreached">高德未运行或模块未注入，请先重启作用域后打开高德</string>
+    <string name="btn_start_demo">开始</string>
     <string name="btn_prev_step">上一步</string>
     <string name="btn_next_step">下一步</string>
-    <string name="btn_stop_demo">结束演示</string>
-    <string name="btn_dump_capture">导出抓包日志</string>
-    <string name="demo_step_fmt">当前演示：%1$s（%2$d / %3$d）</string>
-    <string name="demo_idle">点击「下一步」即可在高德进程内触发 15 步超级岛演示</string>
+    <string name="btn_stop_demo">结束</string>
+    <string name="restart_scope_title">重启全部作用域</string>
+    <string name="restart_scope_summary">同时重启高德地图与系统界面，使模块或权限变更立即生效</string>
+    <string name="dump_capture_title">导出高德抓包日志</string>
+    <string name="dump_capture_summary">将本趟 103/113 原始通道记录保存到高德目录</string>
 </resources>
