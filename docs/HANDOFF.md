@@ -44,11 +44,13 @@
   - 新增仿 HMC 风格的 miuix 设置界面（含「重启作用域」与双进程注入状态实时探测）、`Xp` 100 条内存环形日志与 `AMAP_PROBE` / `SYSUI_PROBE` ADB 调试接口。
 - **本地验证**：
   - `.\gradlew.bat testDebugUnitTest assembleRelease --no-daemon`：46/46 单测通过，`BUILD SUCCESSFUL`（`app-release.apk` 0.94 MB）。
-- **真机安装验证（2026-12-06）**：
-  - 无线 ADB 覆盖安装成功，新版 `MainActivity` 启动无崩溃。
-  - 模块刚安装尚未在 LSPosed 启用，待用户在 LSPosed 勾选高德与系统界面并点页面「重启作用域」后即可用上述 ADB 接口直接验收。
+- **真机全链路验收（2026-12-06，无线 ADB `192.168.31.206:32779`）**：
+  - `SYSUI_PROBE status`：`version=0.1.0 pid=16439`、`focus hooked=true answered=[canPassXMSPermissioncom.autonavi.minimap]`、`rideExit installed=true`。
+  - `AMAP_PROBE status`：`version=0.1.0 pid=14570 takeoverHmc=true forwardHmc=true`。
+  - Showcase 第 0 步与第 4 步正常触发；`dumpsys notification` 确认 `0|com.autonavi.minimap|1239` 正常存活（`channel=ht_transit`、`ht_transit_owner=hypertransit`、`focusType=CUSTOM|PARAMS`、四套 `miui.focus.rv*` 齐全），无 `onAuthFailed`。
+  - `AMAP_PROBE log` 与 `SYSUI_PROBE log` 正常返回环形缓冲日志，无异常。
 
-## 5. 下一步待办
-- 真机安装验证：勾选高德地图与系统界面，确认 15 步 Showcase 与实际导航表现，以及与原版 HMC 同时开启时的共存/锁屏转发效果。
-- 向上游 `HyperMusicCover` 提轻量 PR：当检测到独立模块时自动退让（可选增强）。
-- 积累 2~3 个稳定迭代后，按主题拆小 PR 反哺上游 `HyperMusicCover`。
+## 6. 下一步待办
+- **UI 整理（下次有 UI 变更时顺带清理）**：设置页「重启作用域」按钮目前在顶栏、状态卡、维护分组重复出现，后续合并精简只保留一处即可。
+- 实际公交/地铁通勤路测，验证高德真实 103/113 通道数据与 HMC 共存/锁屏同步表现。
+- 向上游 `HyperMusicCover` 提轻量 PR（检测到独立模块时自动退让，可选增强）；积累 2~3 个稳定迭代后按主题拆小 PR 反哺上游。
