@@ -71,6 +71,8 @@ jobs:
           LANZOU_PASSWORD: ${{ secrets.LANZOU_PASSWORD }}
           LANZOU_FOLDER_ID: ${{ secrets.LANZOU_FOLDER_ID }}
           LANZOU_FOLDER_NAME: ${{ secrets.LANZOU_FOLDER_NAME }}
+          GH_SECRETS_TOKEN: ${{ secrets.GH_SECRETS_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           if [ -z "$LANZOU_YLOGIN$LANZOU_PHPDISK_INFO$LANZOU_USERNAME$LANZOU_PASSWORD" ]; then
             echo "Lanzou credentials not configured; skipping."

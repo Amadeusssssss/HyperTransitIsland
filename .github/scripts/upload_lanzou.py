@@ -1,12 +1,37 @@
 #!/usr/bin/env python3
-"""Upload a built release APK to Lanzou Cloud using Cookie-first auth with password fallback."""
+"""Upload a built release APK to Lanzou Cloud using Cookie-first auth with password refresh & Secret sync."""
 
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 
 from lanzou.api import LanZouCloud
+
+
+def _save_cookie_to_github_secrets(ylogin: str, phpdisk_info: str) -> None:
+    token = os.environ.get("GH_SECRETS_TOKEN", "").strip()
+    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not token or not repo:
+        print("GH_SECRETS_TOKEN not configured; skipping GitHub Secrets cookie sync.")
+        return
+
+    env = {**os.environ, "GH_TOKEN": token}
+    for name, value in (("LANZOU_YLOGIN", ylogin), ("LANZOU_PHPDISK_INFO", phpdisk_info)):
+        proc = subprocess.run(
+            ["gh", "secret", "set", name, "-R", repo, "--body", value],
+            env=env,
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if proc.returncode != 0:
+            err = (proc.stderr or "").strip() or f"exit {proc.returncode}"
+            print(f"Warning: failed to update secret {name}: {err}")
+            return
+    print("Synced refreshed Lanzou cookie back to GitHub Secrets.")
 
 
 def _resolve_folder_id(client: LanZouCloud) -> int:
@@ -45,15 +70,21 @@ def _login(client: LanZouCloud) -> bool:
         if code == LanZouCloud.SUCCESS:
             print("Logged in to Lanzou Cloud via cookie.")
             return True
-        print(f"Cookie login failed (code={code}); trying username/password if available...")
+        print(f"Cookie login failed (code={code}); refreshing cookie via username/password...")
 
     if username and password:
         code = client.login(username, password)
-        if code == LanZouCloud.SUCCESS:
-            print("Logged in to Lanzou Cloud via username/password.")
-            return True
-        print(f"Error: Lanzou password login failed (code={code}).", file=sys.stderr)
-        return False
+        if code != LanZouCloud.SUCCESS:
+            print(f"Error: Lanzou password login failed (code={code}).", file=sys.stderr)
+            return False
+        print("Password login succeeded; extracting refreshed cookie...")
+        fresh = client.get_cookie() or {}
+        new_ylogin = str(fresh.get("ylogin", "")).strip()
+        new_phpdisk = str(fresh.get("phpdisk_info", "")).strip()
+        if new_ylogin and new_phpdisk:
+            _save_cookie_to_github_secrets(new_ylogin, new_phpdisk)
+            client.login_by_cookie({"ylogin": new_ylogin, "phpdisk_info": new_phpdisk})
+        return True
 
     print("Error: cookie login failed and no username/password fallback provided.", file=sys.stderr)
     return False
