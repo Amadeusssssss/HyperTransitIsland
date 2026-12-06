@@ -151,6 +151,34 @@ internal object AmapTransitFocus {
         val pillLeftWalker: Boolean get() = pillIconKind == PillIconKind.WALK
         val iconWalker: Boolean get() = badgeKind == BadgeKind.WALK
 
+        /** Compact single-line summary of capsule + 3 card lines for ADB log inspection. */
+        fun summary(): String {
+            val pillLeft = listOf(pillLeftChip, pillLeftText).filter { it.isNotEmpty() }.joinToString(" ")
+            val pill = if (pillLeft.isNotEmpty() || pillRightText.isNotEmpty()) {
+                "pill=[$pillLeft | $pillRightText]"
+            } else ""
+            val l1Body = buildString {
+                if (prefix.isNotEmpty()) append(prefix).append(' ')
+                append(title)
+                if (titlePill != null && titlePill.text.isNotEmpty()) append(" [").append(titlePill.text).append(']')
+                if (eta.isNotEmpty()) append(" eta=").append(eta)
+            }.trim()
+            val l1 = if (l1Body.isNotEmpty()) "L1=[$l1Body]" else ""
+            val l2Body = listOf(contentPre, contentPill?.text.orEmpty(), contentPost)
+                .filter { it.isNotEmpty() }.joinToString(" ")
+            val l2 = if (l2Body.isNotEmpty()) "L2=[$l2Body]" else ""
+            val l3Parts = listOf(subText1, subText2).filter { it.isNotEmpty() }
+            val l3 = if (l3Parts.isNotEmpty()) "L3=[${l3Parts.joinToString(" / ")}]" else ""
+            val footerParts = listOf(
+                footerPill?.text.orEmpty(),
+                footerDir,
+                footerCountdown?.text1.orEmpty(),
+                footerCountdown?.text2.orEmpty(),
+            ).filter { it.isNotEmpty() }
+            val footer = if (footerParts.isNotEmpty()) "footer=[${footerParts.joinToString(" ")}]" else ""
+            return listOf(pill, l1, l2, l3, footer).filter { it.isNotEmpty() }.joinToString(" ")
+        }
+
         /**
          * Stable visual fingerprint for skipping redundant Bitmap draws & NotificationManager IPC.
          * Track progress is quantized to 2% steps so minor GPS jitter never triggers a redraw.

@@ -519,8 +519,9 @@ internal object AmapTransitIsland {
             .build()
         nm.notify(ID, n)
         posted = true
-        val key = "${c.kind}|$title|$content"
-        if (key != lastKey) Xp.log(TAG + "${c.kind} ${c.status}: $title | $content")
+        val detail = model?.summary()?.takeIf { it.isNotEmpty() } ?: "$title | $content"
+        val key = "${c.kind}|$detail"
+        if (key != lastKey) Xp.log(TAG + "${c.kind} ${c.status}: $detail")
         lastKey = key
     }
 

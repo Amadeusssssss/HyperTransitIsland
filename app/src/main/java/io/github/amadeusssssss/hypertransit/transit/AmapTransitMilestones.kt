@@ -128,6 +128,9 @@ internal class AmapTransitMilestones {
         now: Long,
         tipType: Int = -1,
     ): Step {
+        // For 1-stop legs `remain` never drops before arrival, so cruise/approaching tipType
+        // confirms departure out of WAITING.
+        if (!departed && (tipType == 16 || tipType == 8)) departed = true
         val s = when {
             last && (remain <= 0 || over) -> AmapTransitCard.ARRIVE_LINE_DESTINATION
             !departed -> AmapTransitCard.WAITING

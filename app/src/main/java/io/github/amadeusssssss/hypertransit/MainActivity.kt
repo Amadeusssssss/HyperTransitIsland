@@ -311,16 +311,6 @@ private fun TransitSettingsScreen(
             TopAppBar(
                 title = stringResource(R.string.app_name),
                 scrollBehavior = scrollBehavior,
-                actions = {
-                    Button(
-                        onClick = onRestartScope,
-                        enabled = !restarting,
-                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.padding(end = 12.dp),
-                    ) {
-                        Text(stringResource(R.string.btn_restart_scope))
-                    }
-                },
             )
         },
     ) { padding ->
@@ -485,11 +475,6 @@ private fun TransitSettingsScreen(
                                     }
                                 }
                             },
-                        )
-                        BasicComponent(
-                            title = stringResource(R.string.restart_scope_title),
-                            summary = restartMessage.ifEmpty { stringResource(R.string.restart_scope_summary) },
-                            onClick = { if (!restarting) onRestartScope() },
                         )
                         BasicComponent(
                             title = stringResource(R.string.dump_capture_title),

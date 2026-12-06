@@ -813,6 +813,7 @@ internal object AmapTransitShare {
     /** GaoDePtDismissHandler.a: the card down, and everything of the trip let go. */
     private fun dismissAll(why: String) {
         Xp.log(TAG + "dismissed: $why")
+        navigating = false
         reset()
         tell(null, "")
     }
