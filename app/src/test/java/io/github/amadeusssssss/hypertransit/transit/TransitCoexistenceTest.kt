@@ -98,4 +98,70 @@ class TransitCoexistenceTest {
         assertFalse(AmapMockLocation.debugEnabled)
         assertFalse(AmapMockLocation.allowMock)
     }
+
+    @Test
+    fun `resolveWalkIslandUp keeps native walk active while notification stays live`() {
+        // Inside grace window right after notify(1236), even before activeNotifications reflects it.
+        assertTrue(AmapTransitShare.resolveWalkIslandUp(simulating = false, posted = true, sincePostedMs = 500L, systemActive = false))
+        // Stationary for 120s without reposting: stays true as long as NotificationManager reports 1236 active.
+        assertTrue(AmapTransitShare.resolveWalkIslandUp(simulating = false, posted = true, sincePostedMs = 120_000L, systemActive = true))
+        // User swiped away 1236 after grace window: yields back to HTI.
+        assertFalse(AmapTransitShare.resolveWalkIslandUp(simulating = false, posted = true, sincePostedMs = 3_000L, systemActive = false))
+        // Cross-process notify(1236) missed by local hook: detected via NotificationManager.
+        assertTrue(AmapTransitShare.resolveWalkIslandUp(simulating = false, posted = false, sincePostedMs = -1L, systemActive = true))
+        // Fallback when NotificationManager is unavailable (null): follows posted state.
+        assertTrue(AmapTransitShare.resolveWalkIslandUp(simulating = false, posted = true, sincePostedMs = 10_000L, systemActive = null))
+        assertFalse(AmapTransitShare.resolveWalkIslandUp(simulating = false, posted = false, sincePostedMs = -1L, systemActive = null))
+        // Never yields during simulation.
+        assertFalse(AmapTransitShare.resolveWalkIslandUp(simulating = true, posted = true, sincePostedMs = 500L, systemActive = true))
+    }
+
+    @Test
+    fun `shouldSkipTell allows refresh when walkIslandUp flips even for identical entity`() {
+        val entity = "{\"status\":\"\"}"
+        // Identical entity + identical walkIslandUp within 60s -> skip.
+        assertTrue(
+            AmapTransitShare.shouldSkipTell(
+                entity = entity,
+                lastSent = entity,
+                now = 10_000L,
+                lastSentAt = 5_000L,
+                walkIslandUp = false,
+                lastWalkIslandUp = false,
+            )
+        )
+        // Native 1236 just appeared -> must NOT skip so 1239 is cancelled immediately.
+        assertFalse(
+            AmapTransitShare.shouldSkipTell(
+                entity = entity,
+                lastSent = entity,
+                now = 10_000L,
+                lastSentAt = 5_000L,
+                walkIslandUp = true,
+                lastWalkIslandUp = false,
+            )
+        )
+        // Native 1236 just disappeared -> must NOT skip so 1239 is restored immediately.
+        assertFalse(
+            AmapTransitShare.shouldSkipTell(
+                entity = entity,
+                lastSent = entity,
+                now = 15_000L,
+                lastSentAt = 10_000L,
+                walkIslandUp = false,
+                lastWalkIslandUp = true,
+            )
+        )
+        // Keepalive window elapsed -> must NOT skip.
+        assertFalse(
+            AmapTransitShare.shouldSkipTell(
+                entity = entity,
+                lastSent = entity,
+                now = 70_000L,
+                lastSentAt = 5_000L,
+                walkIslandUp = true,
+                lastWalkIslandUp = true,
+            )
+        )
+    }
 }

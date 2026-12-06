@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -30,11 +31,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -101,6 +105,11 @@ class MainActivity : ComponentActivity() {
     private var showcaseError by mutableStateOf("")
     private var dumpResult by mutableStateOf("")
 
+    private var checkingUpdate by mutableStateOf(false)
+    private var updateSummary by mutableStateOf("")
+    private var availableRelease by mutableStateOf<UpdateChecker.ReleaseInfo?>(null)
+    private var showUpdateDialog by mutableStateOf(false)
+
     private val listener = object : XposedServiceHelper.OnServiceListener {
         override fun onServiceBind(svc: XposedService) {
             service = svc
@@ -157,6 +166,18 @@ class MainActivity : ComponentActivity() {
             }
 
             MiuixTheme(controller = controller) {
+                if (showUpdateDialog) {
+                    availableRelease?.let { release ->
+                        UpdateAvailableDialog(
+                            release = release,
+                            onDismiss = { showUpdateDialog = false },
+                            onDownload = {
+                                showUpdateDialog = false
+                                openUrl(release.apkUrl ?: release.htmlUrl)
+                            },
+                        )
+                    }
+                }
                 TransitSettingsScreen(
                     apiVersion = apiVersion,
                     amapInstalled = amapInstalled,
@@ -174,6 +195,7 @@ class MainActivity : ComponentActivity() {
                     showcaseLabel = showcaseLabel,
                     showcaseError = showcaseError,
                     dumpResult = dumpResult,
+                    updateSummary = updateSummary,
                     onRefresh = { refreshPings() },
                     onRestartScope = triggerRestart,
                     onToggleEnabled = { v ->
@@ -195,6 +217,32 @@ class MainActivity : ComponentActivity() {
                     onStepShowcase = { delta -> stepShowcase(delta) },
                     onStopShowcase = { stopShowcase() },
                     onDumpCapture = { dumpCapture() },
+                    onOpenReleases = { openUrl(UpdateChecker.RELEASES_PAGE) },
+                    onCheckUpdate = {
+                        val pending = availableRelease
+                        if (pending != null) {
+                            showUpdateDialog = true
+                        } else if (!checkingUpdate) {
+                            checkingUpdate = true
+                            updateSummary = getString(R.string.check_update_checking)
+                            scope.launch {
+                                when (val res = UpdateChecker.check(BuildConfig.VERSION_NAME)) {
+                                    is UpdateChecker.Result.UpdateAvailable -> {
+                                        availableRelease = res.release
+                                        updateSummary = getString(R.string.check_update_found, res.release.version)
+                                        showUpdateDialog = true
+                                    }
+                                    is UpdateChecker.Result.UpToDate -> {
+                                        updateSummary = getString(R.string.check_update_latest, res.currentVersion)
+                                    }
+                                    is UpdateChecker.Result.Error -> {
+                                        updateSummary = getString(R.string.check_update_error, res.message)
+                                    }
+                                }
+                                checkingUpdate = false
+                            }
+                        }
+                    },
                 )
             }
         }
@@ -203,6 +251,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshPings()
+    }
+
+    private fun openUrl(url: String) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
     }
 
     private fun isInstalled(pkg: String): Boolean = runCatching {
@@ -324,6 +378,7 @@ private fun TransitSettingsScreen(
     showcaseLabel: String,
     showcaseError: String,
     dumpResult: String,
+    updateSummary: String,
     onRefresh: () -> Unit,
     onRestartScope: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
@@ -333,6 +388,8 @@ private fun TransitSettingsScreen(
     onStepShowcase: (Int) -> Unit,
     onStopShowcase: () -> Unit,
     onDumpCapture: () -> Unit,
+    onOpenReleases: () -> Unit,
+    onCheckUpdate: () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
     var confirmRestart by remember { mutableStateOf(false) }
@@ -662,10 +719,18 @@ private fun TransitSettingsScreen(
             item(key = "about") {
                 SmallTitle(text = stringResource(R.string.section_about))
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    BasicComponent(
-                        title = stringResource(R.string.about_version_title, BuildConfig.VERSION_NAME),
-                        summary = stringResource(R.string.about_license_summary),
-                    )
+                    Column {
+                        BasicComponent(
+                            title = stringResource(R.string.about_version_title, BuildConfig.VERSION_NAME),
+                            summary = stringResource(R.string.about_license_summary),
+                            onClick = onOpenReleases,
+                        )
+                        BasicComponent(
+                            title = stringResource(R.string.check_update_title),
+                            summary = updateSummary.ifEmpty { stringResource(R.string.check_update_summary) },
+                            onClick = onCheckUpdate,
+                        )
+                    }
                 }
             }
         }
@@ -707,6 +772,58 @@ private fun ScopeStatusMiniCard(
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateAvailableDialog(
+    release: UpdateChecker.ReleaseInfo,
+    onDismiss: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.update_dialog_title, release.version),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = release.body.ifEmpty { stringResource(R.string.update_dialog_empty_notes) },
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.btn_update_later))
+                    }
+                    Button(
+                        onClick = onDownload,
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.btn_update_download))
+                    }
+                }
             }
         }
     }

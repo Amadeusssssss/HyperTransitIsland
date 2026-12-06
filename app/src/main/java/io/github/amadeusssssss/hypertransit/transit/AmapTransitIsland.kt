@@ -191,6 +191,19 @@ internal object AmapTransitIsland {
         owner != TransitContract.OWNER_VALUE
 
     /**
+     * Queries NotificationManager for Amap's active native walking notification (`1236`),
+     * returning `null` when unavailable so callers can fall back cleanly.
+     */
+    internal fun isNativeWalkNotificationActive(ctx: Context?): Boolean? {
+        if (ctx == null) return null
+        return runCatching {
+            ctx.getSystemService(NotificationManager::class.java)
+                ?.activeNotifications
+                ?.any { it.id == AMAP_WALK_ID }
+        }.getOrNull()
+    }
+
+    /**
      * Yields our custom 1239 island whenever Amap's native active walking-navigation Super Island
      * (`1236`) is active or the current card is active walk navigation, avoiding dual-island conflict.
      */
@@ -223,8 +236,10 @@ internal object AmapTransitIsland {
                     return@hookAll null
                 }
                 if (id == AMAP_WALK_ID) {
-                    AmapTransitShare.walkIsland(true)
                     notif?.let { keepTurn(it) }
+                    val out = chain.proceed()
+                    AmapTransitShare.walkIsland(true)
+                    return@hookAll out
                 }
                 if (!posted || id != AMAP_UA_ID) return@hookAll chain.proceed()
                 if (held++ == 0) Xp.log(TAG + "holding back 高德's own $AMAP_UA_ID")
@@ -232,8 +247,14 @@ internal object AmapTransitIsland {
             }
             Xp.hookAll("amap.transit.cancel", NotificationManager::class.java, "cancel") { chain ->
                 val id = chain.args.firstOrNull { it is Int } as Int?
+                val out = chain.proceed()
                 if (id == AMAP_WALK_ID) AmapTransitShare.walkIsland(false)
-                chain.proceed()
+                out
+            }
+            Xp.hookAll("amap.transit.cancel_all", NotificationManager::class.java, "cancelAll") { chain ->
+                val out = chain.proceed()
+                AmapTransitShare.walkIsland(false)
+                out
             }
         } catch (t: Throwable) {
             Xp.w(TAG + "notification hooks failed: $t")
@@ -285,7 +306,9 @@ internal object AmapTransitIsland {
                 cancel(ctx)
                 return ""
             }
-            if (shouldYieldToNativeWalk(card.kind, AmapTransitShare.walkIslandUp(), AmapTransitShare.isSimulating())) {
+            val walkUp = AmapTransitShare.walkIslandUp() ||
+                (!AmapTransitShare.isSimulating() && isNativeWalkNotificationActive(ctx) == true)
+            if (shouldYieldToNativeWalk(card.kind, walkUp, AmapTransitShare.isSimulating())) {
                 cancel(ctx)
                 return card.kind + " (高德原生步行岛)"
             }

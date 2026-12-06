@@ -22,13 +22,9 @@ object TransitContract {
     const val OWNER_VALUE = "hypertransit"
     const val EXTRA_WALK = "ht_transit_walk"
 
-    /** HMC's SystemUI probe receiver action, used only when forwarding lock screen state. */
-    const val HMC_SYSUI_PROBE = "com.os4.musiccover.PROBE"
-
     const val PREFS_NAME = "transit_prefs"
     const val KEY_ENABLED = "enabled"
     const val KEY_WAIT_COUNTDOWN = "wait_countdown"
     const val KEY_TAKEOVER_HMC = "takeover_hmc"
-    const val KEY_FORWARD_HMC = "forward_hmc"
     const val KEY_MOCK_LOC_DEBUG = "mock_loc_debug"
 }

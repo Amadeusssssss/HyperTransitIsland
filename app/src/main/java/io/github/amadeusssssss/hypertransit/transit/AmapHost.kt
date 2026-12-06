@@ -85,10 +85,8 @@ internal object AmapHost {
             val enabled = prefs.getBoolean(TransitContract.KEY_ENABLED, true)
             val waitCountdown = prefs.getBoolean(TransitContract.KEY_WAIT_COUNTDOWN, false)
             val takeoverHmc = prefs.getBoolean(TransitContract.KEY_TAKEOVER_HMC, true)
-            val forwardHmc = prefs.getBoolean(TransitContract.KEY_FORWARD_HMC, true)
             val mockDebug = prefs.getBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, false)
             AmapTransitIsland.takeoverHmc = takeoverHmc
-            AmapTransitShare.forwardHmcLockscreen = forwardHmc
             AmapTransitFocus.waitCountdownInPill = waitCountdown
             AmapMockLocation.setDebugEnabled(mockDebug)
             if (!enabled) AmapTransitShare.setEnabled(false)
@@ -104,9 +102,6 @@ internal object AmapHost {
         }
         if (i.hasExtra(TransitContract.KEY_TAKEOVER_HMC)) {
             AmapTransitIsland.takeoverHmc = i.getBooleanExtra(TransitContract.KEY_TAKEOVER_HMC, true)
-        }
-        if (i.hasExtra(TransitContract.KEY_FORWARD_HMC)) {
-            AmapTransitShare.forwardHmcLockscreen = i.getBooleanExtra(TransitContract.KEY_FORWARD_HMC, true)
         }
         if (i.hasExtra(TransitContract.KEY_MOCK_LOC_DEBUG)) {
             AmapMockLocation.setDebugEnabled(i.getBooleanExtra(TransitContract.KEY_MOCK_LOC_DEBUG, false))
@@ -165,7 +160,6 @@ internal object AmapHost {
         append("version=").append(BuildConfig.VERSION_NAME)
         append(" pid=").append(Process.myPid())
         append(" takeoverHmc=").append(AmapTransitIsland.takeoverHmc)
-        append(" forwardHmc=").append(AmapTransitShare.forwardHmcLockscreen)
         append(" waitCountdown=").append(AmapTransitFocus.waitCountdownInPill)
         append(" mockDebug=").append(AmapMockLocation.debugEnabled)
         append(" mockListeners=").append(AmapMockLocation.listenerCount())

@@ -24,8 +24,8 @@ android {
         applicationId = "io.github.amadeusssssss.hypertransit"
         minSdk = 35
         targetSdk = 37
-        versionCode = (findProperty("htVersionCode") as String?)?.toInt() ?: 1
-        versionName = ((findProperty("htVersionName") as String?) ?: "0.1.0") +
+        versionCode = (findProperty("htVersionCode") as String?)?.toInt() ?: 2
+        versionName = ((findProperty("htVersionName") as String?) ?: "0.1.1") +
             ((findProperty("htVersionSuffix") as String?) ?: "")
     }
 

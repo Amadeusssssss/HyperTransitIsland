@@ -27,9 +27,7 @@
     <string name="pref_wait_countdown_summary">折叠状态下直接显示下班车预计进站时间，关闭则仅显示开往方向</string>
     <string name="section_coexist">与 HyperMusicCover 配合使用</string>
     <string name="pref_takeover_hmc">接管 HyperMusicCover 内置出行岛</string>
-    <string name="pref_takeover_hmc_summary">避免两个模块同时弹出重复的出行提醒，防止状态栏闪烁</string>
-    <string name="pref_forward_hmc">同步行程到 HMC 锁屏页面</string>
-    <string name="pref_forward_hmc_summary">开启后，可在 HyperMusicCover 的锁屏界面继续查看逐站行程</string>
+    <string name="pref_takeover_hmc_summary">开启后仅接管超级岛并保留 HMC 锁屏地图，避免双模块重复弹窗闪烁（如需 HMC 锁屏地图请保留其高德作用域）</string>
     <string name="hmc_not_installed_summary">未安装 HyperMusicCover，当前独立运行</string>
     <string name="section_demo">预览与调试</string>
     <string name="showcase_title">效果预览（12 个场景）</string>
@@ -47,4 +45,14 @@
     <string name="section_about">关于</string>
     <string name="about_version_title">Hyper Transit Island v%1$s</string>
     <string name="about_license_summary">AGPL-3.0 开源协议 · 致谢 HyperMusicCover 与 miuix</string>
+    <string name="check_update_title">检查更新</string>
+    <string name="check_update_summary">点击检查 GitHub 最新版本</string>
+    <string name="check_update_checking">正在检查更新…</string>
+    <string name="check_update_latest">当前已是最新版本（v%1$s）</string>
+    <string name="check_update_found">发现新版本 v%1$s，点击查看并下载</string>
+    <string name="check_update_error">检查失败：%1$s（点击重试）</string>
+    <string name="update_dialog_title">发现新版本 v%1$s</string>
+    <string name="update_dialog_empty_notes">包含最新修复与优化，建议前往 GitHub 下载更新。</string>
+    <string name="btn_update_later">稍后再说</string>
+    <string name="btn_update_download">前往下载</string>
 </resources>

@@ -27,9 +27,7 @@
     <string name="pref_wait_countdown_summary">Display minutes until arrival in the collapsed pill, or show direction only when off</string>
     <string name="section_coexist">HyperMusicCover Integration</string>
     <string name="pref_takeover_hmc">Take over HyperMusicCover transit island</string>
-    <string name="pref_takeover_hmc_summary">Prevent duplicate transit cards and status bar flickering when both modules are active</string>
-    <string name="pref_forward_hmc">Sync trip to HMC lock screen</string>
-    <string name="pref_forward_hmc_summary">Keep showing the stop-by-stop lock screen page inside HyperMusicCover</string>
+    <string name="pref_takeover_hmc_summary">Takes over only the Super Island while keeping HMC lock screen map active (keep HMC\'s Amap scope enabled if needed)</string>
     <string name="hmc_not_installed_summary">HyperMusicCover not installed; running standalone</string>
     <string name="section_demo">Preview &amp; Diagnostics</string>
     <string name="showcase_title">Preview All 12 Trip Stages</string>
@@ -47,4 +45,14 @@
     <string name="section_about">About</string>
     <string name="about_version_title">Hyper Transit Island v%1$s</string>
     <string name="about_license_summary">Open-source under AGPL-3.0 · Credits: HyperMusicCover &amp; miuix</string>
+    <string name="check_update_title">Check for Updates</string>
+    <string name="check_update_summary">Tap to check latest release on GitHub</string>
+    <string name="check_update_checking">Checking for updates…</string>
+    <string name="check_update_latest">Already on the latest version (v%1$s)</string>
+    <string name="check_update_found">New version v%1$s available, tap to view</string>
+    <string name="check_update_error">Check failed: %1$s (tap to retry)</string>
+    <string name="update_dialog_title">New Version v%1$s</string>
+    <string name="update_dialog_empty_notes">Includes latest fixes and improvements. Download from GitHub Releases.</string>
+    <string name="btn_update_later">Later</string>
+    <string name="btn_update_download">Download</string>
 </resources>
