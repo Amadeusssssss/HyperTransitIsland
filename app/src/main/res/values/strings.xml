@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">HyperTransitIsland</string>
+    <string name="app_name">Hyper Transit Island</string>
     <string name="module_description">公交/地铁导航超级岛（当前支持高德地图），兼容 HyperMusicCover 共存。</string>
     <string name="status_active_title">运行正常</string>
     <string name="status_inactive_title">尚未生效</string>
@@ -45,6 +45,6 @@
     <string name="pref_mock_loc_debug">允许调试模拟定位</string>
     <string name="pref_mock_loc_debug_summary">仅开发测试使用，普通用户请保持关闭</string>
     <string name="section_about">关于</string>
-    <string name="about_version_title">HyperTransitIsland v%1$s</string>
+    <string name="about_version_title">Hyper Transit Island v%1$s</string>
     <string name="about_license_summary">AGPL-3.0 开源协议 · 致谢 HyperMusicCover 与 miuix</string>
 </resources>

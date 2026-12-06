@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/preview/logo.svg" width="96px" alt="HyperTransitIsland Logo" />
+<img src="docs/preview/logo.svg" width="96px" alt="Hyper Transit Island Logo" />
 
-# HyperTransitIsland
+# Hyper Transit Island
 
-### HyperOS 公交 / 地铁导航超级岛独立 LSPosed 模块（当前支持高德地图）
+### HyperOS 公交 / 地铁导航超级岛 LSPosed 模块
 
 [![Android](https://img.shields.io/badge/Android-15%2B-3DDC84?logo=android&logoColor=white)](https://www.android.com/)
 [![LSPosed](https://img.shields.io/badge/libxposed-API%20102-246BFF)](https://github.com/libxposed)
@@ -17,7 +17,7 @@
 
 ## 简介
 
-**HyperTransitIsland** 是一款面向 **小米 HyperOS** 的独立公交 / 地铁导航超级岛 LSPosed 模块，从 [HyperMusicCover](https://github.com/zyl6932/HyperMusicCover) 拆分并持续独立演进。当前已支持对接**高德地图**公交与地铁导航数据（架构上支持后续扩展其他导航源），将候车、乘车、换乘、出站与到站全流程以原生超级岛形态呈现于状态栏胶囊、展开卡片与通知中心。
+**Hyper Transit Island** 是一款面向 **小米 HyperOS** 的独立公交 / 地铁导航超级岛 LSPosed 模块，从 [HyperMusicCover](https://github.com/zyl6932/HyperMusicCover) 拆分并持续独立演进。当前已支持对接**高德地图**公交与地铁导航数据（架构上支持后续扩展其他导航源），将候车、乘车、换乘、出站与到站全流程以原生超级岛形态呈现于状态栏胶囊、展开卡片与通知中心。
 
 > 非官方应用，与小米、高德地图均无关联。
 
@@ -28,12 +28,28 @@
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="50%"><img src="docs/preview/preview_wait_bus.svg" width="360px" alt="候车 · 多备选公交"><br><sub>候车 · 多备选公交（柔白蓝带徽章 + 底栏第二备选）</sub></td>
-    <td align="center" width="50%"><img src="docs/preview/preview_ride_metro.svg" width="360px" alt="乘车中 · 地铁"><br><sub>乘车中 · 地铁（流线地铁圆标 + 多段比例进度条）</sub></td>
+    <td align="center" width="50%"><img src="docs/preview/scenes/01_walk_to_stop.webp" width="380px" alt="出门步行 · 步行至车站"><br><sub>01 · 出门步行 · 步行至车站</sub></td>
+    <td align="center" width="50%"><img src="docs/preview/scenes/02_wait_metro.webp" width="380px" alt="候车 · 地铁单线"><br><sub>02 · 候车 · 地铁单线</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/preview/preview_ride_bus.svg" width="360px" alt="乘车中 · 公交"><br><sub>乘车中 · 公交（纯蓝剪影圆标 + 历史段降透明对比）</sub></td>
-    <td align="center"><img src="docs/preview/preview_transfer_in.svg" width="360px" alt="站内换乘提醒"><br><sub>换乘提醒 · 站内通道（实时距离推进 + 靶心换乘节点）</sub></td>
+    <td align="center"><img src="docs/preview/scenes/03_wait_bus.webp" width="380px" alt="候车 · 公交单线"><br><sub>03 · 候车 · 公交单线</sub></td>
+    <td align="center"><img src="docs/preview/scenes/04_wait_suspended.webp" width="380px" alt="候车 · 线路停运告警"><br><sub>04 · 候车 · 线路停运告警</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/preview/scenes/05_wait_multi_bus.webp" width="380px" alt="候车 · 多备选公交同卡"><br><sub>05 · 候车 · 多备选公交同卡</sub></td>
+    <td align="center"><img src="docs/preview/scenes/06_ride_bus.webp" width="380px" alt="乘车中 · 公交巡航"><br><sub>06 · 乘车中 · 公交巡航</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/preview/scenes/07_near_transfer.webp" width="380px" alt="即将换乘 · 提前引导"><br><sub>07 · 即将换乘 · 提前引导</sub></td>
+    <td align="center"><img src="docs/preview/scenes/08_near_exit_metro.webp" width="380px" alt="即将下车 · 地铁出口与电梯提醒"><br><sub>08 · 即将下车 · 地铁出口与电梯提醒</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/preview/scenes/09_transfer_out.webp" width="380px" alt="站外换乘 · 步行导航入口"><br><sub>09 · 站外换乘 · 步行导航入口</sub></td>
+    <td align="center"><img src="docs/preview/scenes/10_transfer_in.webp" width="380px" alt="站内换乘 · 通道距离推进"><br><sub>10 · 站内换乘 · 通道距离推进</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/preview/scenes/11_arrival_exit.webp" width="380px" alt="到站出站 · 出站口步行引导"><br><sub>11 · 到站出站 · 出站口步行引导</sub></td>
+    <td align="center"><img src="docs/preview/scenes/12_final_dest.webp" width="380px" alt="到达终点 · 行程结束提醒"><br><sub>12 · 到达终点 · 行程结束提醒</sub></td>
   </tr>
 </table>
 </div>
@@ -60,7 +76,7 @@
 
 ### 使用步骤
 
-1. 安装 APK 并在 LSPosed 管理器中启用 **HyperTransitIsland**。
+1. 安装 APK 并在 LSPosed 管理器中启用 **Hyper Transit Island**。
 2. 确认作用域已勾选以下两项（默认声明）：
    - `com.autonavi.minimap`（高德地图：读取实时行程并绘制超级岛）
    - `com.android.systemui`（系统界面：焦点通知授权放行与乘车码出站识别）

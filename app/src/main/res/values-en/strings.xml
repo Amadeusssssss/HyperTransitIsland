@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">HyperTransitIsland</string>
+    <string name="app_name">Hyper Transit Island</string>
     <string name="module_description">Standalone bus &amp; subway Super Island module (currently supports Amap), compatible with HyperMusicCover.</string>
     <string name="status_active_title">Active</string>
     <string name="status_inactive_title">Not Ready</string>
@@ -45,6 +45,6 @@
     <string name="pref_mock_loc_debug">Allow Debug Mock Location</string>
     <string name="pref_mock_loc_debug_summary">For development testing only; keep off for daily use</string>
     <string name="section_about">About</string>
-    <string name="about_version_title">HyperTransitIsland v%1$s</string>
+    <string name="about_version_title">Hyper Transit Island v%1$s</string>
     <string name="about_license_summary">Open-source under AGPL-3.0 · Credits: HyperMusicCover &amp; miuix</string>
 </resources>
