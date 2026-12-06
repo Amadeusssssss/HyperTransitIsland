@@ -37,6 +37,8 @@
 - **SystemUI 进程**：
   - 状态：`adb shell am broadcast -a io.github.amadeusssssss.hypertransit.SYSUI_PROBE -p com.android.systemui --es op status`
   - 内存日志：`adb shell am broadcast -a io.github.amadeusssssss.hypertransit.SYSUI_PROBE -p com.android.systemui --es op log --es grep "" --ei max 40`
+- **全自动沿高德轨迹巡航（免 RouteSim）**：
+  - 高德里点「开始导航」后，运行 `pwsh -File tools/auto-drive.ps1`：自动拉取真实 `type 24` 计划坐标并沿线喂系统模拟 GPS（通过 `AMAP_PROBE --es transit mock_allow --ez on true/false` 临时放行，结束后自动清理并拉取 100 条日志）。
 
 ## 5. 变更记录与验证状态
 - **2026-12-06**：

@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.location.Location
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -27,6 +28,7 @@ internal object AmapHost {
 
     @Volatile private var appCtx: Context? = null
     @Volatile private var appLoader: ClassLoader? = null
+    @Volatile private var allowMockLocation = false
 
     fun context(): Context? = appCtx
     fun loader(): ClassLoader? = appLoader
@@ -50,7 +52,20 @@ internal object AmapHost {
         } catch (t: Throwable) {
             Xp.w(TAG + "application hook failed: $t")
         }
+        installMockLocationBypass()
         AmapTransitShare.handle(cl)
+    }
+
+    private fun installMockLocationBypass() {
+        for (method in arrayOf("isMock", "isFromMockProvider")) {
+            try {
+                Xp.hookAll("ht.host.$method", Location::class.java, method) { chain ->
+                    if (allowMockLocation) false else chain.proceed()
+                }
+            } catch (t: Throwable) {
+                Xp.d(TAG + "$method hook skipped: $t")
+            }
+        }
     }
 
     private fun onAppReady(app: Application) {
@@ -112,6 +127,13 @@ internal object AmapHost {
                 val grep = i.getStringExtra("grep") ?: ""
                 val max = i.getIntExtra("max", 40)
                 Xp.tail(grep, max)
+            }
+            "mock_allow" -> {
+                if (i.hasExtra("on")) {
+                    allowMockLocation = i.getBooleanExtra("on", false)
+                    Xp.log(TAG + "mock_allow=$allowMockLocation")
+                }
+                "mock_allow=$allowMockLocation"
             }
             "status" -> statusSummary()
             null -> statusSummary()
