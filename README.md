@@ -28,28 +28,28 @@
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="50%"><img src="docs/preview/scenes/05_wait_multi_bus.webp" width="380px" alt="候车 · 多备选公交同卡"><br><sub>候车 · 多备选公交同卡</sub></td>
-    <td align="center" width="50%"><img src="docs/preview/scenes/08_near_exit_metro.webp" width="380px" alt="即将下车 · 地铁出口与电梯提醒"><br><sub>即将下车 · 地铁出口与电梯提醒</sub></td>
+    <td align="center" width="50%"><img src="docs/preview/scenes/06_ride_bus.webp" width="380px" alt="乘车中 · 公交巡航"><br><sub>乘车中 · 公交巡航</sub></td>
+    <td align="center" width="50%"><img src="docs/preview/scenes/02_wait_metro.webp" width="380px" alt="候车 · 地铁单线"><br><sub>候车 · 地铁单线</sub></td>
   </tr>
 </table>
 </div>
 
 <details>
-<summary>展开查看其余 10 个出行场景实机动效（出门步行 / 候车 / 乘车 / 换乘 / 出站 / 到达）</summary>
+<summary>展开查看其余 10 个出行场景实机动效（出门步行 / 候车 / 换乘 / 出站 / 到达）</summary>
 
 <div align="center">
 <table>
   <tr>
     <td align="center" width="50%"><img src="docs/preview/scenes/01_walk_to_stop.webp" width="380px" alt="出门步行 · 步行至车站"><br><sub>01 · 出门步行 · 步行至车站</sub></td>
-    <td align="center" width="50%"><img src="docs/preview/scenes/02_wait_metro.webp" width="380px" alt="候车 · 地铁单线"><br><sub>02 · 候车 · 地铁单线</sub></td>
+    <td align="center" width="50%"><img src="docs/preview/scenes/03_wait_bus.webp" width="380px" alt="候车 · 公交单线"><br><sub>03 · 候车 · 公交单线</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/preview/scenes/03_wait_bus.webp" width="380px" alt="候车 · 公交单线"><br><sub>03 · 候车 · 公交单线</sub></td>
     <td align="center"><img src="docs/preview/scenes/04_wait_suspended.webp" width="380px" alt="候车 · 线路停运告警"><br><sub>04 · 候车 · 线路停运告警</sub></td>
+    <td align="center"><img src="docs/preview/scenes/05_wait_multi_bus.webp" width="380px" alt="候车 · 多备选公交同卡"><br><sub>05 · 候车 · 多备选公交同卡</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/preview/scenes/06_ride_bus.webp" width="380px" alt="乘车中 · 公交巡航"><br><sub>06 · 乘车中 · 公交巡航</sub></td>
     <td align="center"><img src="docs/preview/scenes/07_near_transfer.webp" width="380px" alt="即将换乘 · 提前引导"><br><sub>07 · 即将换乘 · 提前引导</sub></td>
+    <td align="center"><img src="docs/preview/scenes/08_near_exit_metro.webp" width="380px" alt="即将下车 · 地铁出口与电梯提醒"><br><sub>08 · 即将下车 · 地铁出口与电梯提醒</sub></td>
   </tr>
   <tr>
     <td align="center"><img src="docs/preview/scenes/09_transfer_out.webp" width="380px" alt="站外换乘 · 步行导航入口"><br><sub>09 · 站外换乘 · 步行导航入口</sub></td>
