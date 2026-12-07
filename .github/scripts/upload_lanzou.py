@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 import sys
+import time
 
 from lanzou.api import LanZouCloud
 
@@ -91,33 +93,50 @@ def _login(client: LanZouCloud) -> bool:
 
 
 def main() -> int:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     apk_path = os.environ.get("APK_PATH", "").strip()
     if not apk_path or not os.path.isfile(apk_path):
         print(f"Error: APK file not found at '{apk_path}'.", file=sys.stderr)
         return 1
 
     client = LanZouCloud()
+    client._timeout = 60
+    if hasattr(client, "_http") and hasattr(client._http, "timeout"):
+        client._http.timeout = 60
     if not _login(client):
         return 1
 
     folder_id = _resolve_folder_id(client)
     filename = os.path.basename(apk_path)
-    existing = client.get_file_list(folder_id) or []
-    for item in existing:
-        name = getattr(item, "name", None) or (item.get("name") if isinstance(item, dict) else None)
-        if name == filename:
-            print(f"File '{filename}' already exists in folder_id={folder_id}; skipping upload.")
+
+    def _exists_in_folder() -> bool:
+        existing = client.get_file_list(folder_id) or []
+        for item in existing:
+            name = getattr(item, "name", None) or (item.get("name") if isinstance(item, dict) else None)
+            if name == filename:
+                return True
+        return False
+
+    if _exists_in_folder():
+        print(f"File '{filename}' already exists in folder_id={folder_id}; skipping upload.")
+        return 0
+
+    for attempt in range(1, 4):
+        print(f"Uploading {filename} to folder_id={folder_id} (attempt {attempt}/3)...")
+        result = client.upload_file(apk_path, folder_id=folder_id)
+        code = result[0] if isinstance(result, tuple) else result
+        if code == LanZouCloud.SUCCESS:
+            print("Lanzou Cloud upload succeeded.")
             return 0
+        print(f"Attempt {attempt}/3 failed (result={result}).", file=sys.stderr)
+        if attempt < 3:
+            time.sleep(5 * attempt)
+            if _exists_in_folder():
+                print(f"File '{filename}' appeared in folder_id={folder_id} after retry wait; treating as success.")
+                return 0
 
-    print(f"Uploading {filename} to folder_id={folder_id}...")
-    result = client.upload_file(apk_path, folder_id=folder_id)
-    code = result[0] if isinstance(result, tuple) else result
-    if code != LanZouCloud.SUCCESS:
-        print(f"Error: upload failed (result={result}).", file=sys.stderr)
-        return 1
-
-    print("Lanzou Cloud upload succeeded.")
-    return 0
+    print("Error: upload failed after 3 attempts.", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":
