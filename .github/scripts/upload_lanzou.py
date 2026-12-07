@@ -10,6 +10,7 @@ import sys
 import time
 
 from lanzou.api import LanZouCloud
+from requests_toolbelt import MultipartEncoder
 
 
 def _save_cookie_to_github_secrets(ylogin: str, phpdisk_info: str) -> None:
@@ -92,6 +93,41 @@ def _login(client: LanZouCloud) -> bool:
     return False
 
 
+def _upload_via_html5up(client: LanZouCloud, apk_path: str, folder_id: int) -> tuple[bool, str]:
+    filename = os.path.basename(apk_path)
+    endpoints = ("https://up.woozooo.com/html5up.php", "https://pc.woozooo.com/html5up.php")
+    last_err = ""
+    for url in endpoints:
+        try:
+            with open(apk_path, "rb") as f:
+                encoder = MultipartEncoder(
+                    fields={
+                        "task": "1",
+                        "vie": "2",
+                        "ve": "2",
+                        "id": "WU_FILE_0",
+                        "folder_id_bb_n": str(folder_id),
+                        "name": filename,
+                        "upload_file": (filename, f, "application/octet-stream"),
+                    }
+                )
+                headers = dict(getattr(client, "_headers", {}))
+                headers["Content-Type"] = encoder.content_type
+                headers["Referer"] = "https://pc.woozooo.com/mydisk.php"
+                headers["Origin"] = "https://pc.woozooo.com"
+                resp = client._session.post(url, data=encoder, headers=headers, timeout=300, verify=False)
+            if resp.status_code != 200:
+                last_err = f"{url} HTTP {resp.status_code}"
+                continue
+            payload = resp.json()
+            if payload.get("zt") == 1:
+                return True, f"uploaded via {url}"
+            last_err = f"{url} zt={payload.get('zt')} body={resp.text[:200]}"
+        except Exception as exc:
+            last_err = f"{url} {type(exc).__name__}: {exc}"
+    return False, last_err
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     apk_path = os.environ.get("APK_PATH", "").strip()
@@ -122,13 +158,12 @@ def main() -> int:
         return 0
 
     for attempt in range(1, 4):
-        print(f"Uploading {filename} to folder_id={folder_id} (attempt {attempt}/3)...")
-        result = client.upload_file(apk_path, folder_id=folder_id)
-        code = result[0] if isinstance(result, tuple) else result
-        if code == LanZouCloud.SUCCESS:
-            print("Lanzou Cloud upload succeeded.")
+        print(f"Uploading {filename} to folder_id={folder_id} via html5up.php (attempt {attempt}/3)...")
+        ok, detail = _upload_via_html5up(client, apk_path, folder_id)
+        if ok:
+            print(f"Lanzou Cloud upload succeeded ({detail}).")
             return 0
-        print(f"Attempt {attempt}/3 failed (result={result}).", file=sys.stderr)
+        print(f"Attempt {attempt}/3 failed ({detail}).", file=sys.stderr)
         if attempt < 3:
             time.sleep(5 * attempt)
             if _exists_in_folder():
