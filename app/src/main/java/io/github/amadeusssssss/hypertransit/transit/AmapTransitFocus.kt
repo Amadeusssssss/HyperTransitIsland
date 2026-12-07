@@ -67,9 +67,9 @@ internal object AmapTransitFocus {
 
     enum class Glyph { NONE, WALK, CLOCK, DOOR, BUS }
 
-    enum class BadgeKind { LINE, WALK, TURN, EXIT, FLAG, ALERT }
+    enum class BadgeKind { LINE, WALK, BIKE, TURN, EXIT, FLAG, ALERT }
 
-    enum class PillIconKind { NONE, CHIP, WALK, METRO, BUS, TURN, EXIT, FLAG, ALERT }
+    enum class PillIconKind { NONE, CHIP, WALK, BIKE, METRO, BUS, TURN, EXIT, FLAG, ALERT }
 
     data class PillSpec(val text: String, val color: Int, val isBus: Boolean = false)
 
@@ -148,8 +148,8 @@ internal object AmapTransitFocus {
         val footerDir: String = "",
         val footerCountdown: Countdown? = null,
     ) {
-        val pillLeftWalker: Boolean get() = pillIconKind == PillIconKind.WALK
-        val iconWalker: Boolean get() = badgeKind == BadgeKind.WALK
+        val pillLeftWalker: Boolean get() = pillIconKind == PillIconKind.WALK || pillIconKind == PillIconKind.BIKE
+        val iconWalker: Boolean get() = badgeKind == BadgeKind.WALK || badgeKind == BadgeKind.BIKE
 
         /** Compact single-line summary of capsule + 3 card lines for ADB log inspection. */
         fun summary(): String {
@@ -380,9 +380,13 @@ internal object AmapTransitFocus {
         // 2. Live realtime arrival (ignore bare numeric Amap status codes such as "400")
         if (rtMain.isNotEmpty() && !rtMain.all { it.isDigit() }) {
             val min = Regex("(\\d+)\\s*分钟").find(rtMain)?.groupValues?.get(1)
+            val stripped = rtMain.replace(Regex("^(?:列车预计|预计|约)\\s*"), "").trim()
             val timeText = when {
                 min != null -> "${min}分钟"
-                else -> rtMain.replace(Regex("^(?:列车预计|预计|约)\\s*"), "").replace("进站", "").trim()
+                stripped.contains("即将进站") -> "即将进站"
+                stripped.contains("即将到站") -> "即将到站"
+                stripped == "即将" -> if (isBus) "即将到站" else "即将进站"
+                else -> stripped.replace("进站", "").trim().ifEmpty { stripped }
             }
             if (isBus && rtOrder.isNotEmpty()) {
                 val stopsText = if (rtOrder.startsWith("距")) rtOrder else "距$rtOrder"
@@ -522,14 +526,18 @@ internal object AmapTransitFocus {
     private fun buildWalk(trip: AmapTransitCard.Trip, card: AmapTransitCard.Card): Model {
         val idx = trip.currentIndex()
         val cur = trip.current
+        val isBike = cur != null && AmapTransitCard.BIKE == cur.type.trim()
+        val mode = if (isBike) "骑行" else "步行"
         val next = if (idx >= 0) nextTransitLeg(trip, idx) else null
         val target = if (next != null) {
             stationWithPort(next.onName, if (AmapTransitCard.subway(next.type)) next.inportName else "")
+                .ifEmpty { card.rightWhite.trim() }
         } else {
             trip.destStation.trim().ifEmpty { card.rightWhite.trim() }
         }
         val pillTarget = if (next != null) {
             stationWithPortCompact(next.onName, if (AmapTransitCard.subway(next.type)) next.inportName else "")
+                .ifEmpty { card.rightWhite.trim() }
         } else {
             target
         }
@@ -548,17 +556,17 @@ internal object AmapTransitFocus {
         val footerCountdown = next?.let { countdownFor(it, compact = true) }?.takeIf { it.nonEmpty }
 
         return Model(
-            pillIconKind = PillIconKind.WALK,
+            pillIconKind = if (isBike) PillIconKind.BIKE else PillIconKind.WALK,
             pillIconColor = BUS_COLOR,
-            pillLeftText = "步行至",
+            pillLeftText = "${mode}至",
             pillRightText = pillTarget,
-            badgeKind = BadgeKind.WALK,
+            badgeKind = if (isBike) BadgeKind.BIKE else BadgeKind.WALK,
             iconColor = BUS_COLOR,
-            prefix = "步行至",
+            prefix = "${mode}至",
             title = target,
             eta = "",
             contentPre = walkText,
-            actionButton = card.button.ifEmpty { "步行导航" },
+            actionButton = card.button.ifEmpty { "${mode}导航" },
             footerPill = footerPill,
             footerDir = footerDir,
             footerCountdown = footerCountdown,
@@ -567,6 +575,8 @@ internal object AmapTransitFocus {
 
     private fun buildWalkNavi(trip: AmapTransitCard.Trip, card: AmapTransitCard.Card): Model {
         val w = trip.walkNavi
+        val isBike = (w?.bike == true) || (trip.current != null && AmapTransitCard.BIKE == trip.current.type.trim())
+        val mode = if (isBike) "骑行" else "步行"
         val weakGps = w?.gpsSignalStatus != null && w.gpsSignalStatus == 0
         val remainDist = quantizeWalkDistance(w?.routeRemain ?: w?.remainLength ?: 0)
         val remainTime = w?.routeRemainTime ?: 0
@@ -579,7 +589,7 @@ internal object AmapTransitFocus {
         } else {
             val m = Regex("^(\\d+\\s*[米公里mkm]+后)\\s*(.+)$").find(first)
             if (m != null) m.groupValues[1].replace(" ", "") to m.groupValues[2].trim()
-            else "" to first.ifEmpty { card.primary.ifEmpty { "步行导航" } }
+            else "" to first.ifEmpty { card.primary.ifEmpty { "${mode}导航" } }
         }
         val target = run {
             val idx = trip.currentIndex()
@@ -596,15 +606,15 @@ internal object AmapTransitFocus {
             Model(
                 pillIconKind = PillIconKind.TURN,
                 pillIconColor = BUS_COLOR,
-                pillLeftText = "步行至",
+                pillLeftText = "${mode}至",
                 pillRightText = target,
                 pillTurnIcon = turnCode,
-                badgeKind = BadgeKind.WALK,
+                badgeKind = if (isBike) BadgeKind.BIKE else BadgeKind.WALK,
                 iconColor = BUS_COLOR,
-                prefix = "步行至",
+                prefix = "${mode}至",
                 title = target,
                 eta = etaStr,
-                contentPre = "信号弱，请步行到开阔地带",
+                contentPre = "信号弱，请${mode}到开阔地带",
                 contentWarn = true,
                 subText1 = remainStr,
             )
@@ -612,7 +622,7 @@ internal object AmapTransitFocus {
             Model(
                 pillIconKind = PillIconKind.TURN,
                 pillIconColor = BUS_COLOR,
-                pillLeftText = stepDist.ifEmpty { "步行" },
+                pillLeftText = stepDist.ifEmpty { mode },
                 pillRightText = turnAction,
                 pillTurnIcon = turnCode,
                 badgeKind = BadgeKind.TURN,
@@ -647,8 +657,14 @@ internal object AmapTransitFocus {
         val order = alt.realtimeOrder.trim()
         if (main.isNotEmpty() && !main.all { it.isDigit() }) {
             val min = Regex("(\\d+)\\s*分钟").find(main)?.groupValues?.get(1)
-            val t1 = min?.let { "${it}分钟" }
-                ?: main.replace(Regex("^(?:列车预计|预计|约)\\s*"), "").replace("进站", "").trim()
+            val stripped = main.replace(Regex("^(?:列车预计|预计|约)\\s*"), "").trim()
+            val t1 = when {
+                min != null -> "${min}分钟"
+                stripped.contains("即将到站") -> "即将到站"
+                stripped.contains("即将进站") -> "即将进站"
+                stripped == "即将" -> "即将到站"
+                else -> stripped.replace("进站", "").trim().ifEmpty { stripped }
+            }
             val t2 = if (order.isNotEmpty()) (if (order.startsWith("距")) order else "距$order") else ""
             return Countdown(text1 = t1, text2 = t2)
         }
@@ -1478,6 +1494,31 @@ internal object AmapTransitFocus {
                     lineTo(8f, 13f)
                     lineTo(8f, 9.6f)
                     lineTo(9.8f, 8.9f)
+                    close()
+                }, fill)
+            }
+            BadgeKind.BIKE -> {
+                // Solid Material directions_bike silhouette optically centered in 24x24 viewport (Plan B)
+                val wheelStroke = Paint(stroke).apply { strokeWidth = 2.0f }
+                c.drawCircle(15.5f, 4.6f, 2.0f, fill)
+                c.drawCircle(5.6f, 16.4f, 3.5f, wheelStroke)
+                c.drawCircle(18.4f, 16.4f, 3.5f, wheelStroke)
+                c.drawPath(Path().apply {
+                    moveTo(14.9f, 10.7f)
+                    lineTo(18.5f, 10.7f)
+                    lineTo(18.5f, 8.8f)
+                    lineTo(15.7f, 8.8f)
+                    lineTo(13.6f, 6.7f)
+                    cubicTo(13.0f, 6.1f, 12.1f, 6.1f, 11.5f, 6.7f)
+                    lineTo(8.1f, 10.1f)
+                    cubicTo(7.5f, 10.7f, 7.6f, 11.7f, 8.3f, 12.1f)
+                    lineTo(11.5f, 14.0f)
+                    lineTo(11.5f, 18.8f)
+                    lineTo(13.5f, 18.8f)
+                    lineTo(13.5f, 12.8f)
+                    lineTo(10.9f, 11.1f)
+                    lineTo(13.0f, 9.0f)
+                    lineTo(14.9f, 10.7f)
                     close()
                 }, fill)
             }

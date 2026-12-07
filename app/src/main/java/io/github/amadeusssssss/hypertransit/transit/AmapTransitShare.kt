@@ -525,7 +525,7 @@ internal object AmapTransitShare {
             // 到达起始站附近: the ride after the walk, its stops all ahead, on ColorOS's waiting card.
             shown = at + 1
             legCard = c
-            val seg = plan.optJSONArray("segmentlist")?.optJSONObject(rideNumber(caps, shown))
+            val seg = plan.optJSONArray("segmentlist")?.optJSONObject(rideNumber(caps, shown, plan))
             val total = (seg?.optJSONArray("via_st_list")?.length() ?: -1) + 1
             val isBus = !subway(caps, shown, plan)
             info = AmapTransitEntity.Live(total.coerceAtLeast(0), -1.0, "",
@@ -536,7 +536,7 @@ internal object AmapTransitShare {
             status = ""
             if (walkOn) walkNavi = walkMsg
             if (plan != null && at + 1 < n && !walking(caps, at + 1)) {
-                val nextSeg = plan.optJSONArray("segmentlist")?.optJSONObject(rideNumber(caps, at + 1))
+                val nextSeg = plan.optJSONArray("segmentlist")?.optJSONObject(rideNumber(caps, at + 1, plan))
                 nextArrivals = arrivals(nextSeg, !subway(caps, at + 1, plan))
             }
         } else {
@@ -549,7 +549,7 @@ internal object AmapTransitShare {
             status = step.status
             wake = step.wakeAt
             if (status == AmapTransitCard.WAITING && !subway(caps, at, plan)) {
-                val seg = plan?.optJSONArray("segmentlist")?.optJSONObject(rideNumber(caps, at))
+                val seg = plan?.optJSONArray("segmentlist")?.optJSONObject(rideNumber(caps, at, plan))
                 altArrivals = buildAltArrivals(seg)
             }
             // The last ride's end card was set going, and the ride is plainly still under way: two
@@ -631,7 +631,7 @@ internal object AmapTransitShare {
         val said = if (!sameCard) -1
             else Regex("(\\d+)\\s*站").find(AmapTransitEntity.sentence(c))?.groupValues?.get(1)?.toIntOrNull() ?: -1
         val cur = where?.optString("curStopName").orEmpty().replace(" ", "").trim()
-        val seg = plan?.optJSONArray("segmentlist")?.optJSONObject(rideNumber(caps, at))
+        val seg = plan?.optJSONArray("segmentlist")?.optJSONObject(rideNumber(caps, at, plan))
         val total = (seg?.optJSONArray("via_st_list")?.length() ?: -1) + 1
         val named = byName(seg, cur)
         val validSaid = if (said > 0 && (total <= 0 || said <= total)) said else -1
@@ -869,10 +869,10 @@ internal object AmapTransitShare {
         if (loc != null && loc.has("index")) return loc.optInt("index")
         val caps = capsules ?: return null
         val line = c.optString("mainText").trim()
-        if (!c.optString("title").contains("步行") && line.isNotEmpty()) {
+        if (!c.optString("title").contains("步行") && !c.optString("title").contains("骑行") && line.isNotEmpty()) {
             for (i in 0 until caps.length()) {
                 val cap = caps.optJSONObject(i) ?: continue
-                if (!AmapTransitEntity.walking(cap) &&
+                if (!AmapTransitEntity.walkOrBike(cap) &&
                     AmapTransitEntity.sameLine(cap.optString("text").trim(), line)) return i
             }
         }
@@ -880,17 +880,22 @@ internal object AmapTransitShare {
     }
 
     private fun walking(caps: JSONArray, i: Int): Boolean =
-        caps.optJSONObject(i)?.let { AmapTransitEntity.walking(it) } ?: false
+        caps.optJSONObject(i)?.let { AmapTransitEntity.walkOrBike(it) } ?: false
 
-    /** Which ride of the trip capsule [i] is (0 for the first). */
-    private fun rideNumber(caps: JSONArray, i: Int): Int {
+    /** Which segment of [plan] capsule [i] maps to (0 for the first). */
+    private fun rideNumber(caps: JSONArray, i: Int, plan: JSONObject? = null): Int {
+        val includeBike = AmapTransitEntity.planIncludesBike(plan)
         var k = 0
-        for (j in 0 until i) if (!walking(caps, j)) k++
+        for (j in 0 until i) {
+            val cap = caps.optJSONObject(j) ?: continue
+            val isNonSeg = if (includeBike) AmapTransitEntity.walking(cap) else AmapTransitEntity.walkOrBike(cap)
+            if (!isNonSeg) k++
+        }
         return k
     }
 
     private fun subway(caps: JSONArray, i: Int, plan: JSONObject?): Boolean {
-        val seg = plan?.optJSONArray("segmentlist")?.optJSONObject(rideNumber(caps, i))
+        val seg = plan?.optJSONArray("segmentlist")?.optJSONObject(rideNumber(caps, i, plan))
         val cap = caps.optJSONObject(i) ?: return false
         return when {
             cap.optString("capsuleType").trim() == "2" -> true
@@ -1055,7 +1060,7 @@ internal object AmapTransitShare {
         var lastSubwayRide = false
         for (i in 0 until n) {
             val cap = caps.optJSONObject(i) ?: continue
-            if (AmapTransitEntity.walking(cap)) {
+            if (AmapTransitEntity.walkOrBike(cap)) {
                 val to = (ride until (segs?.length() ?: 0)).firstNotNullOfOrNull {
                     segs!!.optJSONObject(it)?.optJSONObject("on_station")?.optString("name")?.trim()
                         ?.takeIf { s -> s.isNotEmpty() }
@@ -1172,7 +1177,9 @@ internal object AmapTransitShare {
         if (caps != null) {
             sb.append("\ncapsules: ").append((0 until caps.length()).joinToString(" | ") {
                 val c = caps.optJSONObject(it)
-                if (c == null || AmapTransitEntity.walking(c)) "walk" else c.optString("text")
+                if (c == null || AmapTransitEntity.walking(c)) "walk"
+                else if (AmapTransitEntity.cycling(c)) "bike"
+                else c.optString("text")
             })
         }
         val plan = plans.firstOrNull()

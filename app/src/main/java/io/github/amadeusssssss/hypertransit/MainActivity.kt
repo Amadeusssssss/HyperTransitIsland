@@ -794,17 +794,34 @@ private fun UpdateAvailableDialog(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Column(
+                Text(
+                    text = stringResource(R.string.update_dialog_notes_header),
+                    style = MiuixTheme.textStyles.footnote1,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                val formattedNotes = remember(release.body) {
+                    UpdateChecker.formatReleaseNotes(release.body)
+                }
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 260.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                        .padding(12.dp),
                 ) {
-                    Text(
-                        text = release.body.ifEmpty { stringResource(R.string.update_dialog_empty_notes) },
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text(
+                            text = formattedNotes.ifEmpty { stringResource(R.string.update_dialog_empty_notes) },
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

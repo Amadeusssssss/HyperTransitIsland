@@ -72,6 +72,27 @@ object UpdateChecker {
         )
     }.getOrNull()
 
+    /** Cleans GitHub Release Markdown into readable plain text for the in-app update dialog. */
+    internal fun formatReleaseNotes(raw: String): String {
+        if (raw.isBlank()) return ""
+        val lines = raw.replace("\r\n", "\n").lines()
+        val kept = ArrayList<String>(lines.size)
+        for (line in lines) {
+            val trimmed = line.trim()
+            if (trimmed.startsWith("**Full Changelog**") || trimmed.startsWith("Full Changelog:")) continue
+            var cleaned = line
+                .replace(Regex("^#{1,6}\\s+"), "")
+                .replace(Regex("^\\s*[-*]\\s+"), "• ")
+                .replace("**", "")
+                .replace("`", "")
+            if (cleaned.isBlank()) cleaned = ""
+            kept.add(cleaned)
+        }
+        return kept.joinToString("\n")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
+    }
+
     suspend fun check(currentVersion: String): Result = withContext(Dispatchers.IO) {
         var conn: HttpURLConnection? = null
         try {

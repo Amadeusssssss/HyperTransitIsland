@@ -422,4 +422,85 @@ class AmapTransitCardTest {
         assertEquals("南村万博", AmapTransitEntity.alight(rideCard(3, 0.0)))
         assertEquals("B口", AmapTransitEntity.exit(rideCard(3, 0.0)))
     }
+
+    @Test fun cyclingLegFitsPlanAndSkipsMyLocationFallback() {
+        val bikePlan = JSONObject("""{
+            "epoi":{"name":"冼村"},
+            "expensetime":"1500",
+            "segmentlist":[{
+                "bus_key_name":"18号线",
+                "bustype":"2",
+                "color":"00478D",
+                "directionName":"冼村",
+                "bus_time_tag":"2",
+                "on_station":{"name":"龙潭","start_time":"06:00","end_time":"23:15"},
+                "off_station":{"name":"冼村"},
+                "via_st_list":[{"name":"磨碟沙"}],
+                "footlength":"","foottime":""
+            }]
+        }""")
+        val bikeCaps = JSONArray("""[
+            {"icon":"bus_bike","text":"骑行864米","subText":"5"},
+            {"capsuleType":"2","text":"18号线","bgColor":"#00478D"}
+        ]""")
+        assertTrue(AmapTransitEntity.cycling(bikeCaps.getJSONObject(0)))
+        assertTrue(AmapTransitEntity.walkOrBike(bikeCaps.getJSONObject(0)))
+        assertTrue(AmapTransitEntity.fits(bikePlan, bikeCaps))
+
+        val bikeCard = JSONObject().put("title", "骑行至 龙潭").put("mainText", "骑行864米")
+            .put("location", JSONObject().put("index", 0))
+        val entity = AmapTransitEntity.build(bikePlan, bikeCaps, bikeCard, 0, "", null, null, "", "", "t")
+        val leg0 = entity.getJSONArray("naviInfo").getJSONObject(0)
+        assertEquals(AmapTransitCard.BIKE, leg0.getString("transportType"))
+        assertEquals("864", leg0.getString("walkingOrRideLength"))
+        assertEquals("300", leg0.getString("walkingOrRideDuration"))
+        val card = AmapTransitCard.of(AmapTransitCard.Trip.parse(JSONObject(entity.toString())))!!
+        assertEquals(AmapTransitCard.Card.KIND_WALK, card.kind)
+        assertEquals("骑行至", card.leftWhite)
+        assertEquals("龙潭", card.rightWhite)
+        assertEquals("骑行导航", card.button)
+
+        // Fallback without a plan never puts "我的位置" as the boarding station name.
+        val fallbackEntity = AmapTransitEntity.build(
+            null, bikeCaps, JSONObject().put("title", "乘坐 18号线"), 1,
+            AmapTransitCard.WAITING, AmapTransitEntity.Live(2, -1.0, "", JSONArray()),
+            AmapTransitEntity.Fallback(listOf("我的位置"), 2), "", "", "t")
+        val onStation = fallbackEntity.getJSONArray("naviInfo").getJSONObject(1)
+            .getJSONObject("on_station").optString("stationName")
+        assertEquals("", onStation)
+    }
+
+    @Test fun realAmapBikeSegmentInPlanMatchesAndMapsNextSubway() {
+        val realPlan = JSONObject("""{
+            "epoi":{"name":"冼村"},
+            "expensetime":"2399",
+            "segmentlist":[
+                {"bus_key_name":"骑行","bustype":"102","driverlength":"874","drivertime":"241",
+                 "on_station":{"name":"我的位置"},"off_station":{"name":"龙潭C口"}},
+                {"bus_key_name":"18号线","bustype":"2","color":"2249A3","directionName":"冼村",
+                 "bus_time_tag":"0","on_station":{"name":"龙潭"},"inport":{"name":"C口"},
+                 "off_station":{"name":"冼村"},"via_st_list":[{"name":"磨碟沙"}]}
+            ]
+        }""")
+        val realCaps = JSONArray("""[
+            {"capsuleType":"102","icon":"bus_ride","text":"骑行874米","subText":""},
+            {"capsuleType":"2","text":"18号线","bgColor":"#2249A3"},
+            {"capsuleType":"0","icon":"bus_foot_a","text":"","subText":"12"}
+        ]""")
+        assertTrue(AmapTransitEntity.planIncludesBike(realPlan))
+        assertTrue(AmapTransitEntity.fits(realPlan, realCaps))
+
+        val card = JSONObject().put("title", "骑行至 龙潭C口").put("mainText", "18号线")
+            .put("location", JSONObject().put("index", 0))
+        val entity = AmapTransitEntity.build(realPlan, realCaps, card, 0, "", null, null, "", "", "t")
+        val leg0 = entity.getJSONArray("naviInfo").getJSONObject(0)
+        assertEquals(AmapTransitCard.BIKE, leg0.getString("transportType"))
+        assertEquals("874", leg0.getString("walkingOrRideLength"))
+        assertEquals("241", leg0.getString("walkingOrRideDuration"))
+        val leg1 = entity.getJSONArray("naviInfo").getJSONObject(1)
+        assertEquals("18号线", leg1.getString("lineName"))
+        assertEquals("龙潭", leg1.getJSONObject("on_station").getString("stationName"))
+        assertEquals("C口", leg1.getJSONObject("on_station").getString("inportName"))
+        assertEquals("冼村", leg1.getString("lineDirection"))
+    }
 }

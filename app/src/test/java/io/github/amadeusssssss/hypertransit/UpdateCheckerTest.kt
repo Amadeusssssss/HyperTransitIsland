@@ -62,4 +62,22 @@ class UpdateCheckerTest {
         assertNull(UpdateChecker.parseReleaseJson("{}"))
         assertNull(UpdateChecker.parseReleaseJson("not json"))
     }
+
+    @Test
+    fun `formatReleaseNotes cleans markdown and drops full changelog line`() {
+        val raw = """
+            ## What's Changed
+            - **Fix**: `cycling` leg rendering
+            * Add update notes dialog
+
+            **Full Changelog**: https://github.com/example/compare/v0.1.1...v0.1.2
+        """.trimIndent()
+        val expected = """
+            What's Changed
+            • Fix: cycling leg rendering
+            • Add update notes dialog
+        """.trimIndent()
+        assertEquals(expected, UpdateChecker.formatReleaseNotes(raw))
+        assertEquals("", UpdateChecker.formatReleaseNotes("   \n  "))
+    }
 }

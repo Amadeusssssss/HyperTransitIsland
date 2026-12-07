@@ -561,4 +561,107 @@ class AmapTransitFocusTest {
         val outModel = AmapTransitFocus.modelOf(outTrip, AmapTransitCard.of(outTrip)!!)!!
         assertEquals("就近换乘", outModel.subText1)
     }
+
+    @Test
+    fun cyclingLegBeforeMetroUsesBikeBadgeCopyAndFooter() {
+        val bikePlan = JSONObject("""{
+            "epoi":{"name":"冼村"},
+            "expensetime":"1500",
+            "segmentlist":[{
+                "bus_key_name":"18号线",
+                "bustype":"2",
+                "color":"00478D",
+                "directionName":"冼村",
+                "bus_time_tag":"2",
+                "on_station":{"name":"龙潭","start_time":"06:00","end_time":"23:15"},
+                "off_station":{"name":"冼村"},
+                "via_st_list":[{"name":"磨碟沙"}]
+            }]
+        }""")
+        val bikeCaps = JSONArray("""[
+            {"icon":"bus_bike","text":"骑行864米","subText":"5"},
+            {"capsuleType":"2","text":"18号线","bgColor":"#00478D"}
+        ]""")
+        val bikeCard = JSONObject().put("title", "骑行至 龙潭").put("mainText", "骑行864米")
+            .put("location", JSONObject().put("index", 0))
+        val entity = AmapTransitEntity.build(bikePlan, bikeCaps, bikeCard, 0, "", null, null, "", "", "t")
+        val trip = AmapTransitCard.Trip.parse(JSONObject(entity.toString()))
+        val card = AmapTransitCard.of(trip)!!
+        val model = AmapTransitFocus.modelOf(trip, card)!!
+
+        assertEquals(AmapTransitFocus.PillIconKind.BIKE, model.pillIconKind)
+        assertEquals(AmapTransitFocus.BadgeKind.BIKE, model.badgeKind)
+        assertEquals("骑行至", model.pillLeftText)
+        assertEquals("龙潭", model.pillRightText)
+        assertEquals("骑行至", model.prefix)
+        assertEquals("龙潭", model.title)
+        assertEquals("骑行导航", model.actionButton)
+        assertTrue(model.contentPre.contains("860米") || model.contentPre.contains("864米"))
+        assertEquals("18号线", model.footerPill?.text)
+        assertEquals("往冼村", model.footerDir)
+        assertTrue(model.footerCountdown?.warn1 == true)
+        assertTrue(model.footerCountdown?.text1?.contains("已停运") == true)
+    }
+
+    @Test
+    fun realAmapBikePlanRendersTargetDurationAndNextMetroFooter() {
+        val realPlan = JSONObject("""{
+            "epoi":{"name":"冼村"},
+            "expensetime":"2399",
+            "segmentlist":[
+                {"bus_key_name":"骑行","bustype":"102","driverlength":"874","drivertime":"241",
+                 "on_station":{"name":"我的位置"},"off_station":{"name":"龙潭C口"}},
+                {"bus_key_name":"18号线","bustype":"2","color":"2249A3","directionName":"冼村",
+                 "bus_time_tag":"0","on_station":{"name":"龙潭"},"inport":{"name":"C口"},
+                 "off_station":{"name":"冼村"},"via_st_list":[{"name":"磨碟沙"}]}
+            ]
+        }""")
+        val realCaps = JSONArray("""[
+            {"capsuleType":"102","icon":"bus_ride","text":"骑行874米","subText":""},
+            {"capsuleType":"2","text":"18号线","bgColor":"#2249A3"},
+            {"capsuleType":"0","icon":"bus_foot_a","text":"","subText":"12"}
+        ]""")
+        val cardJson = JSONObject().put("title", "骑行至 龙潭C口").put("mainText", "18号线")
+            .put("location", JSONObject().put("index", 0))
+        val entity = AmapTransitEntity.build(realPlan, realCaps, cardJson, 0, "", null, null, "", "", "t")
+        val trip = AmapTransitCard.Trip.parse(JSONObject(entity.toString()))
+        val model = AmapTransitFocus.modelOf(trip, AmapTransitCard.of(trip)!!)!!
+
+        assertEquals(AmapTransitFocus.PillIconKind.BIKE, model.pillIconKind)
+        assertEquals("骑行至", model.pillLeftText)
+        assertEquals("龙潭·C", model.pillRightText)
+        assertEquals("龙潭(C口)", model.title)
+        assertEquals("870米 · 约5分钟", model.contentPre)
+        assertEquals("骑行导航", model.actionButton)
+        assertEquals("18号线", model.footerPill?.text)
+        assertEquals("往冼村", model.footerDir)
+    }
+
+    @Test
+    fun countdownKeepsArrivingPhrasesIntact() {
+        fun parseLeg(legJson: String) = AmapTransitCard.Trip.parse(
+            JSONObject().put("naviInfo", JSONArray().put(JSONObject(legJson)))
+        ).navi[0]
+
+        val metroSoon = parseLeg("""{
+            "transportType":"2","lineName":"18号线",
+            "on_station":{"stationName":"龙潭","waitInfo":{"realTime":[{"mainTitle":"即将进站"}]}},
+            "off_station":{"stationName":"冼村"}
+        }""")
+        assertEquals("即将进站", AmapTransitFocus.countdownFor(metroSoon).text1)
+
+        val metroPrefixed = parseLeg("""{
+            "transportType":"2","lineName":"18号线",
+            "on_station":{"stationName":"龙潭","waitInfo":{"realTime":[{"mainTitle":"列车预计即将进站"}]}},
+            "off_station":{"stationName":"冼村"}
+        }""")
+        assertEquals("即将进站", AmapTransitFocus.countdownFor(metroPrefixed).text1)
+
+        val busSoon = parseLeg("""{
+            "transportType":"1","lineName":"45路",
+            "on_station":{"stationName":"天河","waitInfo":{"realTime":[{"mainTitle":"即将到站","orderTiptext":"1站"}]}},
+            "off_station":{"stationName":"冼村"}
+        }""")
+        assertEquals("即将到站", AmapTransitFocus.countdownFor(busSoon).text1)
+    }
 }

@@ -49,9 +49,10 @@
     <string name="check_update_summary">Tap to check latest release on GitHub</string>
     <string name="check_update_checking">Checking for updates…</string>
     <string name="check_update_latest">Already on the latest version (v%1$s)</string>
-    <string name="check_update_found">New version v%1$s available, tap to view</string>
+    <string name="check_update_found">New version v%1$s available, tap to view release notes</string>
     <string name="check_update_error">Check failed: %1$s (tap to retry)</string>
     <string name="update_dialog_title">New Version v%1$s</string>
+    <string name="update_dialog_notes_header">What\'s New</string>
     <string name="update_dialog_empty_notes">Includes latest fixes and improvements. Download from GitHub Releases.</string>
     <string name="btn_update_later">Later</string>
     <string name="btn_update_download">Download</string>

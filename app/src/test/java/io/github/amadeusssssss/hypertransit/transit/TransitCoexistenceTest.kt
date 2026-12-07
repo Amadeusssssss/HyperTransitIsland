@@ -68,15 +68,16 @@ class TransitCoexistenceTest {
     }
 
     @Test
-    fun `yields to native 1236 walk island only during walk-related stages`() {
+    fun `yields to native 1236 walk or cycling island across all transit stages`() {
         assertTrue(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_WALK_NAVI, walkIslandUp = false))
         assertTrue(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_WALK, walkIslandUp = true))
         assertTrue(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_TRANSFER, walkIslandUp = true))
         assertTrue(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_ARRIVAL, walkIslandUp = true))
+        assertTrue(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_WAITING, walkIslandUp = true))
+        assertTrue(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_RIDING, walkIslandUp = true))
 
         assertFalse(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_WALK, walkIslandUp = false))
-        assertFalse(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_WAITING, walkIslandUp = true))
-        assertFalse(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_RIDING, walkIslandUp = true))
+        assertFalse(AmapTransitIsland.shouldYieldToNativeWalk(AmapTransitCard.Card.KIND_WAITING, walkIslandUp = false))
         assertFalse(
             AmapTransitIsland.shouldYieldToNativeWalk(
                 AmapTransitCard.Card.KIND_WALK_NAVI,
