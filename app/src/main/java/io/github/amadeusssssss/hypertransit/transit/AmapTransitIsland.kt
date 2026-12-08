@@ -457,11 +457,28 @@ internal object AmapTransitIsland {
         val nativeTurnPill = if (walkNavi) turn else null
         val nativeTurnCard = if (walkNavi) (turnLarge ?: turn) else null
         // Keep the line badge stable even under indoor weak GPS when our custom transit card is active.
+        // Align PIC / main with the collapsed capsule icon style in circular 48dp form.
         val main = when {
-            model != null -> if (model.badgeKind == AmapTransitFocus.BadgeKind.TURN && nativeTurnCard != null) {
-                nativeTurnCard
-            } else {
-                Icon.createWithBitmap(icon)
+            model != null -> when (model.pillIconKind) {
+                AmapTransitFocus.PillIconKind.CHIP -> Icon.createWithBitmap(
+                    AmapTransitFocus.cachedCircleChip(model.pillLeftChip, model.pillLeftChipColor, model.pillLeftChipBus, 48f, dp))
+                AmapTransitFocus.PillIconKind.WALK -> Icon.createWithBitmap(
+                    AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.WALK, model.pillIconColor, 48f, 0, dp))
+                AmapTransitFocus.PillIconKind.BIKE -> Icon.createWithBitmap(
+                    AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.BIKE, model.pillIconColor, 48f, 0, dp))
+                AmapTransitFocus.PillIconKind.METRO -> Icon.createWithBitmap(
+                    AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.LINE, model.pillIconColor, 48f, 0, dp))
+                AmapTransitFocus.PillIconKind.BUS -> Icon.createWithBitmap(
+                    AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.LINE, model.pillIconColor, 48f, 1, dp))
+                AmapTransitFocus.PillIconKind.TURN -> nativeTurnCard ?: Icon.createWithBitmap(
+                    AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.TURN, model.pillIconColor, 48f, model.pillTurnIcon, dp))
+                AmapTransitFocus.PillIconKind.EXIT -> Icon.createWithBitmap(
+                    AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.EXIT, model.pillIconColor, 48f, 0, dp))
+                AmapTransitFocus.PillIconKind.FLAG -> Icon.createWithBitmap(
+                    AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.FLAG, model.pillIconColor, 48f, 0, dp))
+                AmapTransitFocus.PillIconKind.ALERT -> Icon.createWithBitmap(
+                    AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.ALERT, model.pillIconColor, 48f, 0, dp))
+                AmapTransitFocus.PillIconKind.NONE -> Icon.createWithBitmap(icon)
             }
             c.weakSignal -> Icon.createWithBitmap(weakSignal())
             walkNavi -> turn ?: Icon.createWithBitmap(icon)
@@ -506,13 +523,10 @@ internal object AmapTransitIsland {
                 putParcelable(PIC_FLAG, Icon.createWithBitmap(flag()))
             }
         }
-        val effectiveTitle = model?.let {
-            listOf(it.prefix, it.title).filter { s -> s.isNotEmpty() }.joinToString(" ")
-        } ?: title
-        val effectiveContent = model?.let {
-            listOf(it.contentPre, it.contentPill?.text.orEmpty(), it.contentPost)
-                .filter { s -> s.isNotEmpty() }.joinToString(" ")
-        }?.ifEmpty { content } ?: content
+        val (effectiveTitle, rawEffectiveContent) = model?.let {
+            AmapTransitFocus.lockscreenText(it, c.kind)
+        } ?: (title to content)
+        val effectiveContent = rawEffectiveContent.ifEmpty { content }
         val param = template(trip, c, model, effectiveTitle, effectiveContent, lineRow, milestone, float)
         val extras = Bundle()
         extras.putString("miui.focus.param", JSONObject().put("param_v2", param).toString())

@@ -1048,6 +1048,33 @@ internal object AmapTransitFocus {
         return if (titleChars >= 12) eta.removeSuffix("到达") else eta
     }
 
+    /**
+     * Lockscreen bottom island copy aligned with the status-bar capsule (`pillLeftText` on line 1,
+     * `pillRightText` on line 2), while keeping waiting's line 2 as full direction (`contentPre`)
+     * and leaving the expanded RemoteViews card untouched.
+     */
+    internal fun lockscreenText(model: Model, cardKind: String): Pair<String, String> = when (cardKind) {
+        AmapTransitCard.Card.KIND_WAITING -> {
+            val t1 = if (model.pillLeftText.isNotEmpty() && model.pillLeftText != "往") {
+                model.pillLeftText
+            } else {
+                model.subText1.ifEmpty { model.title }
+            }
+            val t2 = model.contentPre.ifEmpty { model.pillRightText }
+            t1 to t2
+        }
+        else -> {
+            val defaultTitle = listOf(model.prefix, model.title).filter { it.isNotEmpty() }.joinToString(" ")
+            val defaultContent = listOf(model.contentPre, model.contentPill?.text.orEmpty(), model.contentPost)
+                .filter { it.isNotEmpty() }.joinToString(" ")
+            if (model.pillLeftText.isNotEmpty() || model.pillRightText.isNotEmpty()) {
+                model.pillLeftText.ifEmpty { defaultTitle } to model.pillRightText.ifEmpty { defaultContent }
+            } else {
+                defaultTitle to defaultContent
+            }
+        }
+    }
+
     private fun buildTrack(trip: AmapTransitCard.Trip, cur: AmapTransitCard.Leg, atTransfer: Boolean): TrackSpec? {
         val rideLegs = trip.navi.filter { AmapTransitCard.busOrSubway(it.type) }
         if (rideLegs.isEmpty()) return null
@@ -1315,7 +1342,7 @@ internal object AmapTransitFocus {
 
     /** Collapsed status-bar capsule chip (always on OLED black pill; B2-2 soft white + bottom blue band for buses). */
     fun capsuleChip(text: String, bg: Int, isBus: Boolean, d: Float): Bitmap {
-        val key = "chip4|$text|$bg|$isBus"
+        val key = "chip5|$text|$bg|$isBus"
         return cached(key) {
             val h = (20f * d).roundToInt().coerceAtLeast(24)
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1331,7 +1358,7 @@ internal object AmapTransitFocus {
             val chipR = if (w <= 21f * d) 10f * d else 7.8f * d
             val shape = g2Path(w.toFloat(), h.toFloat(), chipR)
             val fullRect = RectF(0f, 0f, w.toFloat(), h.toFloat())
-            val bandH = if (isBus) 3.8f * d else 0f
+            val bandH = if (isBus) 2.6f * d else 0f
             if (isBus) {
                 c.save()
                 c.clipPath(shape)
@@ -1352,11 +1379,61 @@ internal object AmapTransitFocus {
             if (isBus) {
                 val bounds = Rect()
                 p.getTextBounds(text, 0, text.length, bounds)
-                val centerY = (h - bandH) / 2f + 0.7f * d
+                val centerY = (h - bandH) / 2f + 0.8f * d
                 c.drawText(text, w / 2f, centerY - bounds.exactCenterY(), p)
             } else {
                 val fm = p.fontMetrics
                 c.drawText(text, w / 2f, h / 2f - (fm.ascent + fm.descent) / 2f, p)
+            }
+            bmp
+        }
+    }
+
+    /** Circular capsule-style line chip for lockscreen bottom island and small island (`PIC`). */
+    fun cachedCircleChip(text: String, bg: Int, isBus: Boolean, sizeDp: Float = 48f, d: Float): Bitmap {
+        val key = "cchip1|$text|$bg|$isBus|$sizeDp"
+        return cached(key) {
+            val sz = (sizeDp * d).roundToInt().coerceAtLeast(20)
+            val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            val scale = sizeDp / 48f
+            val baseSp = when {
+                text.length <= 2 && text.all { it.isDigit() } -> 20f
+                text.length <= 2 -> 17f
+                text.length == 3 -> 14.5f
+                else -> 12f
+            }
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.create("mipro-medium", Typeface.BOLD)
+                textSize = baseSp * scale * d
+                textScaleX = if (text.length >= 4) 0.90f else 1.0f
+                textAlign = Paint.Align.CENTER
+            }
+            val r = sz / 2f
+            val circle = Path().apply { addCircle(r, r, r, Path.Direction.CW) }
+            val bandH = if (isBus) sizeDp * 0.14f * d else 0f
+            if (isBus) {
+                c.save()
+                c.clipPath(circle)
+                p.style = Paint.Style.FILL
+                p.color = BUS_SOFT_WHITE_DARK
+                c.drawRect(0f, 0f, sz.toFloat(), sz.toFloat(), p)
+                p.color = BUS_COLOR
+                c.drawRect(0f, sz - bandH, sz.toFloat(), sz.toFloat(), p)
+                c.restore()
+                p.color = BUS_TEXT_NAVY
+                val bounds = Rect()
+                p.getTextBounds(text, 0, text.length, bounds)
+                val centerY = (sz - bandH) / 2f + 1.0f * scale * d
+                c.drawText(text, r, centerY - bounds.exactCenterY(), p)
+            } else {
+                p.style = Paint.Style.FILL
+                p.color = bg
+                c.drawCircle(r, r, r, p)
+                p.color = fgFor(bg)
+                val bounds = Rect()
+                p.getTextBounds(text, 0, text.length, bounds)
+                c.drawText(text, r, r - bounds.exactCenterY(), p)
             }
             bmp
         }

@@ -664,4 +664,133 @@ class AmapTransitFocusTest {
         }""")
         assertEquals("即将到站", AmapTransitFocus.countdownFor(busSoon).text1)
     }
+
+    @Test
+    fun lockscreenTextAlignsWithCapsulePlanA() {
+        val waitCountdown = AmapTransitFocus.Model(
+            pillIconKind = AmapTransitFocus.PillIconKind.CHIP,
+            pillLeftChip = "37",
+            pillLeftChipBus = true,
+            pillLeftText = "6分钟",
+            pillRightText = "东山口总站",
+            title = "石榴岗",
+            contentPre = "往东山口总站",
+            subText1 = "6分钟",
+        )
+        assertEquals("6分钟" to "往东山口总站",
+            AmapTransitFocus.lockscreenText(waitCountdown, AmapTransitCard.Card.KIND_WAITING))
+
+        val waitArriving = waitCountdown.copy(pillLeftText = "即将进站", subText1 = "即将进站")
+        assertEquals("即将进站" to "往东山口总站",
+            AmapTransitFocus.lockscreenText(waitArriving, AmapTransitCard.Card.KIND_WAITING))
+
+        val waitSplitFallback = waitCountdown.copy(pillLeftText = "往", pillRightText = "东山口总站", subText1 = "6分钟")
+        assertEquals("6分钟" to "往东山口总站",
+            AmapTransitFocus.lockscreenText(waitSplitFallback, AmapTransitCard.Card.KIND_WAITING))
+
+        val ridingNormal = AmapTransitFocus.Model(
+            pillLeftText = "下一站",
+            pillRightText = "赤岗",
+            prefix = "下一站",
+            title = "赤岗",
+            contentPre = "3站后 猎德下车",
+        )
+        assertEquals("下一站" to "赤岗",
+            AmapTransitFocus.lockscreenText(ridingNormal, AmapTransitCard.Card.KIND_RIDING))
+
+        val ridingCruise = ridingNormal.copy(pillLeftText = "3站后", pillRightText = "猎德")
+        assertEquals("3站后" to "猎德",
+            AmapTransitFocus.lockscreenText(ridingCruise, AmapTransitCard.Card.KIND_RIDING))
+
+        val transfer = AmapTransitFocus.Model(
+            pillLeftText = "请换乘",
+            pillRightText = "南门·C2",
+            prefix = "请换乘",
+            title = "南门(C2口)",
+            contentPre = "往高铁南站",
+            subText1 = "站外步行 65米 · 约2分钟",
+        )
+        assertEquals("请换乘" to "南门·C2",
+            AmapTransitFocus.lockscreenText(transfer, AmapTransitCard.Card.KIND_TRANSFER))
+
+        val walk = AmapTransitFocus.Model(
+            pillLeftText = "步行至",
+            pillRightText = "石榴岗",
+            prefix = "步行至",
+            title = "石榴岗",
+            contentPre = "600米 · 约8分钟",
+        )
+        assertEquals("步行至" to "石榴岗",
+            AmapTransitFocus.lockscreenText(walk, AmapTransitCard.Card.KIND_WALK))
+
+        val bike = AmapTransitFocus.Model(
+            pillIconKind = AmapTransitFocus.PillIconKind.BIKE,
+            badgeKind = AmapTransitFocus.BadgeKind.BIKE,
+            pillLeftText = "骑行至",
+            pillRightText = "冼村",
+            prefix = "骑行至",
+            title = "冼村",
+            contentPre = "870米 · 约5分钟",
+        )
+        assertEquals("骑行至" to "冼村",
+            AmapTransitFocus.lockscreenText(bike, AmapTransitCard.Card.KIND_WALK))
+
+        val arrival = AmapTransitFocus.Model(
+            pillLeftText = "请出站",
+            pillRightText = "猎德·A",
+            prefix = "请出站",
+            title = "猎德(A口)",
+            contentPre = "步行至 市图书馆",
+        )
+        assertEquals("请出站" to "猎德·A",
+            AmapTransitFocus.lockscreenText(arrival, AmapTransitCard.Card.KIND_ARRIVAL))
+
+        val finalCard = AmapTransitFocus.Model(
+            pillLeftText = "已到达",
+            pillRightText = "市图书馆",
+            prefix = "已到达",
+            title = "市图书馆",
+            contentPre = "全程约 25分钟 · 本次行程结束",
+        )
+        assertEquals("已到达" to "市图书馆",
+            AmapTransitFocus.lockscreenText(finalCard, AmapTransitCard.Card.KIND_FINAL))
+
+        val offRoute = AmapTransitFocus.Model(
+            pillLeftText = "已偏航",
+            pillRightText = "重新规划",
+            title = "已偏航",
+            contentPre = "已偏离当前方案，点击返回高德重新规划",
+        )
+        assertEquals("已偏航" to "重新规划",
+            AmapTransitFocus.lockscreenText(offRoute, AmapTransitCard.Card.KIND_OFF_ROUTE))
+    }
+
+    @Test
+    fun busRealtimeMainTitleAndDecay() {
+        assertEquals(272, AmapTransitShare.effectiveArrivalSec(272, 0L))
+        assertEquals(237, AmapTransitShare.effectiveArrivalSec(272, 35_000L))
+        assertEquals(60, AmapTransitShare.effectiveArrivalSec(272, 215_000L))
+        assertEquals(45, AmapTransitShare.effectiveArrivalSec(45, 30_000L))
+        assertEquals(-1, AmapTransitShare.effectiveArrivalSec(-1, 60_000L))
+
+        val waitingFirstStop = org.json.JSONObject("""{
+            "line":"440100014051","sub_status":"400","sub_text":"",
+            "trip":[{"line":"440100014051","new_doc":{"main_title":"等待首站发车","sub_title":"预计20:55~21:05到站"}}],
+            "busStatusExtends":[{"main_title":"等待首站发车"}]
+        }""")
+        val parsedWait = AmapTransitShare.parseBusRealtime(waitingFirstStop, "37路", "东山口总站")
+        assertNotNull(parsedWait)
+        assertEquals("等待首站发车", parsedWait?.optString("mainTitle"))
+
+        val liveBus = org.json.JSONObject("""{
+            "line":"440100014051","sub_status":"300",
+            "trip":[{"arrival":"272","station_left":"2","grade_words":"5分钟·3站"}]
+        }""")
+        val at0 = AmapTransitShare.parseBusRealtime(liveBus, "37路", "东山口总站", elapsedMs = 0L)
+        assertEquals("5分钟", at0?.optString("mainTitle"))
+        assertEquals("2站", at0?.optString("orderTiptext"))
+
+        val at95s = AmapTransitShare.parseBusRealtime(liveBus, "37路", "东山口总站", elapsedMs = 95_000L)
+        assertEquals("3分钟", at95s?.optString("mainTitle"))
+    }
 }
