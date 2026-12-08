@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -109,6 +110,11 @@ class MainActivity : ComponentActivity() {
     private var updateSummary by mutableStateOf("")
     private var availableRelease by mutableStateOf<UpdateChecker.ReleaseInfo?>(null)
     private var showUpdateDialog by mutableStateOf(false)
+    private var autoCheckUpdate by mutableStateOf(true)
+
+    private val appPrefs by lazy {
+        getSharedPreferences(APP_PREFS_NAME, Context.MODE_PRIVATE)
+    }
 
     private val listener = object : XposedServiceHelper.OnServiceListener {
         override fun onServiceBind(svc: XposedService) {
@@ -138,6 +144,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        autoCheckUpdate = appPrefs.getBoolean(KEY_AUTO_CHECK_UPDATE, true)
         XposedServiceHelper.registerListener(listener)
         refreshPings()
 
@@ -148,6 +155,44 @@ class MainActivity : ComponentActivity() {
             val controller = remember { ThemeController(ColorSchemeMode.System) }
             val scope = rememberCoroutineScope()
             var restarting by remember { mutableStateOf(false) }
+
+            val runUpdateCheck: (Boolean) -> Unit = { silent ->
+                val pending = availableRelease
+                if (pending != null) {
+                    if (!silent) showUpdateDialog = true
+                } else if (!checkingUpdate) {
+                    checkingUpdate = true
+                    if (!silent) updateSummary = getString(R.string.check_update_checking)
+                    scope.launch {
+                        when (val res = UpdateChecker.check(BuildConfig.VERSION_NAME)) {
+                            is UpdateChecker.Result.UpdateAvailable -> {
+                                appPrefs.edit().putLong(KEY_LAST_AUTO_CHECK_MS, System.currentTimeMillis()).apply()
+                                availableRelease = res.release
+                                updateSummary = getString(R.string.check_update_found, res.release.version)
+                                showUpdateDialog = true
+                            }
+                            is UpdateChecker.Result.UpToDate -> {
+                                appPrefs.edit().putLong(KEY_LAST_AUTO_CHECK_MS, System.currentTimeMillis()).apply()
+                                if (!silent) {
+                                    updateSummary = getString(R.string.check_update_latest, res.currentVersion)
+                                }
+                            }
+                            is UpdateChecker.Result.Error -> {
+                                if (!silent) {
+                                    updateSummary = getString(R.string.check_update_error, res.message)
+                                }
+                            }
+                        }
+                        checkingUpdate = false
+                    }
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                if (UpdateChecker.shouldAutoCheck(autoCheckUpdate, appPrefs.getLong(KEY_LAST_AUTO_CHECK_MS, 0L))) {
+                    runUpdateCheck(true)
+                }
+            }
 
             val triggerRestart: () -> Unit = {
                 if (!restarting) {
@@ -195,6 +240,7 @@ class MainActivity : ComponentActivity() {
                     showcaseLabel = showcaseLabel,
                     showcaseError = showcaseError,
                     dumpResult = dumpResult,
+                    autoCheckUpdate = autoCheckUpdate,
                     updateSummary = updateSummary,
                     onRefresh = { refreshPings() },
                     onRestartScope = triggerRestart,
@@ -218,31 +264,16 @@ class MainActivity : ComponentActivity() {
                     onStopShowcase = { stopShowcase() },
                     onDumpCapture = { dumpCapture() },
                     onOpenReleases = { openUrl(UpdateChecker.RELEASES_PAGE) },
-                    onCheckUpdate = {
-                        val pending = availableRelease
-                        if (pending != null) {
-                            showUpdateDialog = true
-                        } else if (!checkingUpdate) {
-                            checkingUpdate = true
-                            updateSummary = getString(R.string.check_update_checking)
-                            scope.launch {
-                                when (val res = UpdateChecker.check(BuildConfig.VERSION_NAME)) {
-                                    is UpdateChecker.Result.UpdateAvailable -> {
-                                        availableRelease = res.release
-                                        updateSummary = getString(R.string.check_update_found, res.release.version)
-                                        showUpdateDialog = true
-                                    }
-                                    is UpdateChecker.Result.UpToDate -> {
-                                        updateSummary = getString(R.string.check_update_latest, res.currentVersion)
-                                    }
-                                    is UpdateChecker.Result.Error -> {
-                                        updateSummary = getString(R.string.check_update_error, res.message)
-                                    }
-                                }
-                                checkingUpdate = false
-                            }
+                    onToggleAutoCheckUpdate = { v ->
+                        autoCheckUpdate = v
+                        appPrefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATE, v).apply()
+                        if (v && availableRelease == null &&
+                            UpdateChecker.shouldAutoCheck(true, appPrefs.getLong(KEY_LAST_AUTO_CHECK_MS, 0L))
+                        ) {
+                            runUpdateCheck(true)
                         }
                     },
+                    onCheckUpdate = { runUpdateCheck(false) },
                 )
             }
         }
@@ -343,6 +374,12 @@ class MainActivity : ComponentActivity() {
         sendOrdered(intent, onResult)
     }
 
+    companion object {
+        private const val APP_PREFS_NAME = "ht_app_prefs"
+        private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
+        private const val KEY_LAST_AUTO_CHECK_MS = "last_auto_check_ms"
+    }
+
     private fun sendOrdered(intent: Intent, onResult: (String) -> Unit) {
         sendOrderedBroadcast(
             intent,
@@ -378,6 +415,7 @@ private fun TransitSettingsScreen(
     showcaseLabel: String,
     showcaseError: String,
     dumpResult: String,
+    autoCheckUpdate: Boolean,
     updateSummary: String,
     onRefresh: () -> Unit,
     onRestartScope: () -> Unit,
@@ -389,6 +427,7 @@ private fun TransitSettingsScreen(
     onStopShowcase: () -> Unit,
     onDumpCapture: () -> Unit,
     onOpenReleases: () -> Unit,
+    onToggleAutoCheckUpdate: (Boolean) -> Unit,
     onCheckUpdate: () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
@@ -724,6 +763,12 @@ private fun TransitSettingsScreen(
                             title = stringResource(R.string.about_version_title, BuildConfig.VERSION_NAME),
                             summary = stringResource(R.string.about_license_summary),
                             onClick = onOpenReleases,
+                        )
+                        SwitchPreference(
+                            title = stringResource(R.string.pref_auto_check_update),
+                            summary = stringResource(R.string.pref_auto_check_update_summary),
+                            checked = autoCheckUpdate,
+                            onCheckedChange = onToggleAutoCheckUpdate,
                         )
                         BasicComponent(
                             title = stringResource(R.string.check_update_title),

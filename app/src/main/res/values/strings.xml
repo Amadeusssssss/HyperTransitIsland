@@ -45,6 +45,8 @@
     <string name="section_about">关于</string>
     <string name="about_version_title">Hyper Transit Island v%1$s</string>
     <string name="about_license_summary">AGPL-3.0 开源协议 · 致谢 HyperMusicCover 与 miuix</string>
+    <string name="pref_auto_check_update">自动检查更新</string>
+    <string name="pref_auto_check_update_summary">打开应用时静默检查 GitHub 新版本（每 6 小时最多一次）</string>
     <string name="check_update_title">检查更新</string>
     <string name="check_update_summary">点击检查 GitHub 最新版本</string>
     <string name="check_update_checking">正在检查更新…</string>

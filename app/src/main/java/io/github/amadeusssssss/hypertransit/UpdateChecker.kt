@@ -13,6 +13,18 @@ object UpdateChecker {
         "https://api.github.com/repos/Amadeusssssss/HyperTransitIsland/releases/latest"
     const val RELEASES_PAGE =
         "https://github.com/Amadeusssssss/HyperTransitIsland/releases"
+    const val AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
+
+    internal fun shouldAutoCheck(
+        enabled: Boolean,
+        lastCheckedMs: Long,
+        nowMs: Long = System.currentTimeMillis(),
+        intervalMs: Long = AUTO_CHECK_INTERVAL_MS,
+    ): Boolean {
+        if (!enabled) return false
+        if (lastCheckedMs <= 0L) return true
+        return nowMs - lastCheckedMs >= intervalMs
+    }
 
     data class ReleaseInfo(
         val tagName: String,

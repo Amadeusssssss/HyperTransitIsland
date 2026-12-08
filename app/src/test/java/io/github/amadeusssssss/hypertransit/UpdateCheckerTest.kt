@@ -80,4 +80,25 @@ class UpdateCheckerTest {
         assertEquals(expected, UpdateChecker.formatReleaseNotes(raw))
         assertEquals("", UpdateChecker.formatReleaseNotes("   \n  "))
     }
+
+    @Test
+    fun `shouldAutoCheck respects toggle and cooldown interval`() {
+        val interval = UpdateChecker.AUTO_CHECK_INTERVAL_MS
+        assertFalse(UpdateChecker.shouldAutoCheck(enabled = false, lastCheckedMs = 0L, nowMs = 1_000_000L))
+        assertTrue(UpdateChecker.shouldAutoCheck(enabled = true, lastCheckedMs = 0L, nowMs = 1_000_000L))
+        assertFalse(
+            UpdateChecker.shouldAutoCheck(
+                enabled = true,
+                lastCheckedMs = 1_000_000L,
+                nowMs = 1_000_000L + interval - 1L,
+            ),
+        )
+        assertTrue(
+            UpdateChecker.shouldAutoCheck(
+                enabled = true,
+                lastCheckedMs = 1_000_000L,
+                nowMs = 1_000_000L + interval,
+            ),
+        )
+    }
 }
