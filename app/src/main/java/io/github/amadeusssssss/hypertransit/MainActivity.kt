@@ -1,6 +1,7 @@
 package io.github.amadeusssssss.hypertransit
 
 import android.app.Activity
+import android.app.LocaleManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,7 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.LocaleList
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -111,6 +113,7 @@ class MainActivity : ComponentActivity() {
     private var availableRelease by mutableStateOf<UpdateChecker.ReleaseInfo?>(null)
     private var showUpdateDialog by mutableStateOf(false)
     private var autoCheckUpdate by mutableStateOf(true)
+    private var appLanguageTag by mutableStateOf("")
 
     private val appPrefs by lazy {
         getSharedPreferences(APP_PREFS_NAME, Context.MODE_PRIVATE)
@@ -145,6 +148,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         autoCheckUpdate = appPrefs.getBoolean(KEY_AUTO_CHECK_UPDATE, true)
+        appLanguageTag = readAppLanguageTag()
         XposedServiceHelper.registerListener(listener)
         refreshPings()
 
@@ -241,6 +245,7 @@ class MainActivity : ComponentActivity() {
                     showcaseError = showcaseError,
                     dumpResult = dumpResult,
                     autoCheckUpdate = autoCheckUpdate,
+                    appLanguageTag = appLanguageTag,
                     updateSummary = updateSummary,
                     onRefresh = { refreshPings() },
                     onRestartScope = triggerRestart,
@@ -264,6 +269,7 @@ class MainActivity : ComponentActivity() {
                     onStopShowcase = { stopShowcase() },
                     onDumpCapture = { dumpCapture() },
                     onOpenReleases = { openUrl(UpdateChecker.RELEASES_PAGE) },
+                    onSelectLanguage = { tag -> applyAppLanguage(tag) },
                     onToggleAutoCheckUpdate = { v ->
                         autoCheckUpdate = v
                         appPrefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATE, v).apply()
@@ -374,6 +380,27 @@ class MainActivity : ComponentActivity() {
         sendOrdered(intent, onResult)
     }
 
+    private fun readAppLanguageTag(): String {
+        val locales = getSystemService(LocaleManager::class.java)?.applicationLocales
+        if (locales == null || locales.isEmpty) return ""
+        val lang = locales.get(0)?.language.orEmpty().lowercase()
+        return when {
+            lang.startsWith("zh") -> "zh-CN"
+            lang.startsWith("en") -> "en"
+            else -> ""
+        }
+    }
+
+    private fun applyAppLanguage(tag: String) {
+        val lm = getSystemService(LocaleManager::class.java) ?: return
+        appLanguageTag = tag
+        lm.applicationLocales = if (tag.isEmpty()) {
+            LocaleList.getEmptyLocaleList()
+        } else {
+            LocaleList.forLanguageTags(tag)
+        }
+    }
+
     companion object {
         private const val APP_PREFS_NAME = "ht_app_prefs"
         private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
@@ -416,6 +443,7 @@ private fun TransitSettingsScreen(
     showcaseError: String,
     dumpResult: String,
     autoCheckUpdate: Boolean,
+    appLanguageTag: String,
     updateSummary: String,
     onRefresh: () -> Unit,
     onRestartScope: () -> Unit,
@@ -427,11 +455,24 @@ private fun TransitSettingsScreen(
     onStopShowcase: () -> Unit,
     onDumpCapture: () -> Unit,
     onOpenReleases: () -> Unit,
+    onSelectLanguage: (String) -> Unit,
     onToggleAutoCheckUpdate: (Boolean) -> Unit,
     onCheckUpdate: () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
     var confirmRestart by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+
+    if (showLanguageDialog) {
+        LanguagePickerDialog(
+            currentTag = appLanguageTag,
+            onDismiss = { showLanguageDialog = false },
+            onSelect = { tag ->
+                showLanguageDialog = false
+                onSelectLanguage(tag)
+            },
+        )
+    }
 
     if (confirmRestart) {
         RestartConfirmDialog(
@@ -764,6 +805,16 @@ private fun TransitSettingsScreen(
                             summary = stringResource(R.string.about_license_summary),
                             onClick = onOpenReleases,
                         )
+                        val currentLangLabel = when (appLanguageTag) {
+                            "zh-CN" -> stringResource(R.string.language_zh)
+                            "en" -> stringResource(R.string.language_en)
+                            else -> stringResource(R.string.language_follow_system)
+                        }
+                        BasicComponent(
+                            title = stringResource(R.string.pref_language),
+                            summary = currentLangLabel,
+                            onClick = { showLanguageDialog = true },
+                        )
                         SwitchPreference(
                             title = stringResource(R.string.pref_auto_check_update),
                             summary = stringResource(R.string.pref_auto_check_update_summary),
@@ -884,6 +935,43 @@ private fun UpdateAvailableDialog(
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(stringResource(R.string.btn_update_download))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguagePickerDialog(
+    currentTag: String,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    val options = listOf(
+        "" to stringResource(R.string.language_follow_system),
+        "zh-CN" to stringResource(R.string.language_zh),
+        "en" to stringResource(R.string.language_en),
+    )
+    Dialog(onDismissRequest = onDismiss) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.language_dialog_title),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                options.forEach { (tag, label) ->
+                    val selected = tag == currentTag
+                    Button(
+                        onClick = { onSelect(tag) },
+                        colors = if (selected) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(label)
                     }
                 }
             }

@@ -152,7 +152,7 @@ internal object AmapTransitIsland {
     private val FLOAT_AT = setOf(AmapTransitCard.ARRIVE_TRANSFER_STATION,
         AmapTransitCard.ARRIVE_LINE_DESTINATION)
 
-    private const val CRUISE_AFTER_MS = 15_000L
+    private const val CRUISE_AFTER_MS = 6_000L
 
     @Volatile private var posted = false
     @Volatile private var lastStatus: String? = null
@@ -466,6 +466,8 @@ internal object AmapTransitIsland {
                     AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.WALK, model.pillIconColor, 48f, 0, dp))
                 AmapTransitFocus.PillIconKind.BIKE -> Icon.createWithBitmap(
                     AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.BIKE, model.pillIconColor, 48f, 0, dp))
+                AmapTransitFocus.PillIconKind.TAXI -> Icon.createWithBitmap(
+                    AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.TAXI, model.pillIconColor, 48f, 0, dp))
                 AmapTransitFocus.PillIconKind.METRO -> Icon.createWithBitmap(
                     AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.LINE, model.pillIconColor, 48f, 0, dp))
                 AmapTransitFocus.PillIconKind.BUS -> Icon.createWithBitmap(
@@ -495,6 +497,8 @@ internal object AmapTransitIsland {
                         AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.WALK, model.pillIconColor, 20f, 0, dp))
                     AmapTransitFocus.PillIconKind.BIKE -> Icon.createWithBitmap(
                         AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.BIKE, model.pillIconColor, 20f, 0, dp))
+                    AmapTransitFocus.PillIconKind.TAXI -> Icon.createWithBitmap(
+                        AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.TAXI, model.pillIconColor, 20f, 0, dp))
                     AmapTransitFocus.PillIconKind.METRO -> Icon.createWithBitmap(
                         AmapTransitFocus.cachedCircleIcon(AmapTransitFocus.BadgeKind.LINE, model.pillIconColor, 20f, 0, dp))
                     AmapTransitFocus.PillIconKind.BUS -> Icon.createWithBitmap(

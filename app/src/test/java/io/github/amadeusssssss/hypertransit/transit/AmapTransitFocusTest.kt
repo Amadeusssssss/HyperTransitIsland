@@ -793,4 +793,71 @@ class AmapTransitFocusTest {
         val at95s = AmapTransitShare.parseBusRealtime(liveBus, "37路", "东山口总站", elapsedMs = 95_000L)
         assertEquals("3分钟", at95s?.optString("mainTitle"))
     }
+
+    @Test
+    fun taxiConnectingLegUsesTaxiBadgeAndDoesNotPolluteTrack() {
+        assertEquals(8_000L, AmapTransitMilestones.DWELL_MS)
+
+        val plan = org.json.JSONObject("""{
+            "epoi":{"name":"花都广场C口"},
+            "segmentlist":[
+                {
+                    "bustype":"2",
+                    "bus_key_name":"9号线",
+                    "directionName":"高增",
+                    "color":"71C5A8",
+                    "on_station":{"name":"高增"},
+                    "off_station":{"name":"花都广场"},
+                    "via_st_list":[{"name":"清塘"},{"name":"莲塘"}]
+                },
+                {
+                    "bustype":"100",
+                    "bus_key_name":"打车",
+                    "driverlength":"1800",
+                    "drivertime":"180",
+                    "on_station":{"name":"花都广场"},
+                    "off_station":{"name":"花都广场C口"}
+                }
+            ]
+        }""")
+        val caps = org.json.JSONArray("""[
+            {"icon":"bus_subway","capsuleType":"2","text":"9号线"},
+            {"icon":"bus_taxi","capsuleType":"100","text":"打车","subText":"3"}
+        ]""")
+        assertTrue(AmapTransitEntity.planIncludesTaxi(plan))
+        assertTrue(AmapTransitEntity.fits(plan, caps))
+
+        // Riding leg 0 (9号线): amber taxi transfer pill, single-segment track
+        val rideCard = org.json.JSONObject("""{
+            "title":"乘坐 9号线",
+            "titleItems":[{"text":"2站"},{"text":"后"},{"text":" · "},{"text":"花都广场"},{"text":"换乘"}],
+            "location":{"index":0,"remainStations":2}
+        }""")
+        val rideEntity = AmapTransitEntity.build(plan, caps, rideCard, 0, AmapTransitCard.ARRIVE_COMMON_STATION, null, null, "", "", "t")
+        val rideTrip = AmapTransitCard.Trip.parse(org.json.JSONObject(rideEntity.toString()))
+        val rideCardParsed = AmapTransitCard.of(rideTrip)!!
+        val rideModel = AmapTransitFocus.modelOf(rideTrip, rideCardParsed)!!
+        assertEquals("打车", rideModel.contentPill?.text)
+        assertEquals(false, rideModel.contentPill?.isBus)
+        assertEquals(1, rideModel.track?.segments?.size)
+
+        // Connecting leg 1 (打车): taxi icon + 打车至 copy, no walking nav CTA, no bus fallback
+        val taxiCard = org.json.JSONObject("""{
+            "title":"打车至 花都广场C口",
+            "location":{"index":1,"remainStations":0}
+        }""")
+        val taxiEntity = AmapTransitEntity.build(plan, caps, taxiCard, 1, "", null, null, "", "", "t")
+        val taxiLeg = taxiEntity.getJSONArray("naviInfo").getJSONObject(1)
+        assertEquals(AmapTransitCard.TAXI, taxiLeg.getString("transportType"))
+
+        val taxiTrip = AmapTransitCard.Trip.parse(org.json.JSONObject(taxiEntity.toString()))
+        val taxiCardParsed = AmapTransitCard.of(taxiTrip)!!
+        val taxiModel = AmapTransitFocus.modelOf(taxiTrip, taxiCardParsed)!!
+        assertEquals(AmapTransitFocus.PillIconKind.TAXI, taxiModel.pillIconKind)
+        assertEquals(AmapTransitFocus.BadgeKind.TAXI, taxiModel.badgeKind)
+        assertEquals("打车至", taxiModel.pillLeftText)
+        assertEquals("花都广场C口", taxiModel.pillRightText)
+        assertEquals("", taxiModel.actionButton)
+        assertEquals("打车至" to "花都广场C口", AmapTransitFocus.lockscreenText(taxiModel, taxiCardParsed.kind))
+    }
 }

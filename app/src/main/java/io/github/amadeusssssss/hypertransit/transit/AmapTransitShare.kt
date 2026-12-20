@@ -928,15 +928,18 @@ internal object AmapTransitShare {
     }
 
     private fun walking(caps: JSONArray, i: Int): Boolean =
-        caps.optJSONObject(i)?.let { AmapTransitEntity.walkOrBike(it) } ?: false
+        caps.optJSONObject(i)?.let { AmapTransitEntity.nonTransit(it) } ?: false
 
     /** Which segment of [plan] capsule [i] maps to (0 for the first). */
     private fun rideNumber(caps: JSONArray, i: Int, plan: JSONObject? = null): Int {
         val includeBike = AmapTransitEntity.planIncludesBike(plan)
+        val includeTaxi = AmapTransitEntity.planIncludesTaxi(plan)
         var k = 0
         for (j in 0 until i) {
             val cap = caps.optJSONObject(j) ?: continue
-            val isNonSeg = if (includeBike) AmapTransitEntity.walking(cap) else AmapTransitEntity.walkOrBike(cap)
+            val isNonSeg = AmapTransitEntity.walking(cap) ||
+                (!includeBike && AmapTransitEntity.cycling(cap)) ||
+                (!includeTaxi && AmapTransitEntity.taxi(cap))
             if (!isNonSeg) k++
         }
         return k

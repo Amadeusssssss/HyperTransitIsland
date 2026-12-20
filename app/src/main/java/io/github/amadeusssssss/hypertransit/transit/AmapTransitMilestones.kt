@@ -154,7 +154,7 @@ internal class AmapTransitMilestones {
 
     companion object {
         /** Not a ColorOS figure: how long a stop, or a left ride, is shown when 高德 has moved on. */
-        const val DWELL_MS = 30_000L
+        const val DWELL_MS = 8_000L
         /** GaoDePtRideCodeDeferBindManager.s: the walk after a subway is held back this long. */
         const val SUBWAY_EXIT_MS = 300_000L
 

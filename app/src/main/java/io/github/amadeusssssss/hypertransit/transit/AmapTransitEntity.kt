@@ -50,25 +50,46 @@ internal object AmapTransitEntity {
     class Fallback(val seen: List<String>, val total: Int)
 
     /** Whether [plan]'s `segmentlist` includes cycling segments (bustype 102). */
-    fun planIncludesBike(plan: JSONObject?): Boolean {
+    fun planIncludesBike(plan: JSONObject?): Boolean = planIncludesType(plan, AmapTransitCard.BIKE)
+
+    /** Whether [plan]'s `segmentlist` includes taxi segments (bustype 100 or name containing 「打车」). */
+    fun planIncludesTaxi(plan: JSONObject?): Boolean {
         val segs = plan?.optJSONArray("segmentlist") ?: return false
         for (i in 0 until segs.length()) {
             val s = segs.optJSONObject(i) ?: continue
-            if (s.optString("bustype").trim() == AmapTransitCard.BIKE) return true
+            if (s.optString("bustype").trim() == AmapTransitCard.TAXI) return true
+            if (s.optString("bus_key_name").trim().contains("打车")) return true
         }
         return false
     }
 
-    /** Whether [plan]'s segments are the capsules' rides (and bikes when present in [plan]), in order. */
+    private fun planIncludesType(plan: JSONObject?, bustype: String): Boolean {
+        val segs = plan?.optJSONArray("segmentlist") ?: return false
+        for (i in 0 until segs.length()) {
+            val s = segs.optJSONObject(i) ?: continue
+            if (s.optString("bustype").trim() == bustype) return true
+        }
+        return false
+    }
+
+    /** Whether [plan]'s segments are the capsules' rides (and bikes/taxis when present in [plan]), in order. */
     fun fits(plan: JSONObject?, capsules: JSONArray?): Boolean {
         val segs = plan?.optJSONArray("segmentlist") ?: return false
         val includeBike = planIncludesBike(plan)
-        val caps = segmentCapsules(capsules, includeBike)
+        val includeTaxi = planIncludesTaxi(plan)
+        val caps = segmentCapsules(capsules, includeBike, includeTaxi)
         if (caps.isEmpty() || caps.size != segs.length()) return false
         for (i in caps.indices) {
             val s = segs.optJSONObject(i) ?: return false
             if (cycling(caps[i])) {
                 val ok = s.optString("bustype").trim() == AmapTransitCard.BIKE ||
+                    sameLine(caps[i].optString("text").trim(), s.optString("bus_key_name").trim())
+                if (!ok) return false
+                continue
+            }
+            if (taxi(caps[i])) {
+                val ok = s.optString("bustype").trim() == AmapTransitCard.TAXI ||
+                    s.optString("bus_key_name").trim().contains("打车") ||
                     sameLine(caps[i].optString("text").trim(), s.optString("bus_key_name").trim())
                 if (!ok) return false
                 continue
@@ -107,16 +128,21 @@ internal object AmapTransitEntity {
         val fits = fits(plan, capsules)
         val segs = if (fits) plan!!.optJSONArray("segmentlist") else null
         val bikeInSegs = fits && planIncludesBike(plan)
+        val taxiInSegs = fits && planIncludesTaxi(plan)
         val navi = JSONArray()
         var ride = 0
         val n = capsules.length()
         for (i in 0 until n) {
             val c = capsules.optJSONObject(i) ?: continue
             val leg = when {
-                walking(c) -> walk(c, segs, ride, i == n - 1, plan, bikeSeg = null)
+                walking(c) -> walk(c, segs, ride, i == n - 1, plan, connectSeg = null)
                 cycling(c) -> {
                     val bikeSeg = if (bikeInSegs) segs?.optJSONObject(ride)?.also { ride++ } else null
-                    walk(c, segs, ride, i == n - 1, plan, bikeSeg = bikeSeg)
+                    walk(c, segs, ride, i == n - 1, plan, connectSeg = bikeSeg)
+                }
+                taxi(c) -> {
+                    val taxiSeg = if (taxiInSegs) segs?.optJSONObject(ride)?.also { ride++ } else null
+                    walk(c, segs, ride, i == n - 1, plan, connectSeg = taxiSeg)
                 }
                 else -> {
                     val seg = segs?.optJSONObject(ride)
@@ -198,14 +224,18 @@ internal object AmapTransitEntity {
 
     // ------------------------------------------------------------------ the legs
 
-    /** The riding capsules, in order (excluding walks and cycling). */
-    fun rides(capsules: JSONArray?): List<JSONObject> = segmentCapsules(capsules, includeBike = false)
+    /** The riding capsules, in order (excluding walks, cycling, and taxi). */
+    fun rides(capsules: JSONArray?): List<JSONObject> = segmentCapsules(capsules, includeBike = false, includeTaxi = false)
 
-    private fun segmentCapsules(capsules: JSONArray?, includeBike: Boolean): List<JSONObject> {
+    private fun segmentCapsules(
+        capsules: JSONArray?,
+        includeBike: Boolean,
+        includeTaxi: Boolean = false,
+    ): List<JSONObject> {
         val out = ArrayList<JSONObject>()
         for (i in 0 until (capsules?.length() ?: 0)) {
             val c = capsules!!.optJSONObject(i) ?: continue
-            val skip = if (includeBike) walking(c) else walkOrBike(c)
+            val skip = walking(c) || (!includeBike && cycling(c)) || (!includeTaxi && taxi(c))
             if (!skip) out.add(c)
         }
         return out
@@ -224,29 +254,53 @@ internal object AmapTransitEntity {
         return c.optString("text").trim().startsWith("骑行")
     }
 
+    /** A taxi connecting capsule: taxi/car icon, capsuleType 100, or text containing 「打车」. */
+    fun taxi(c: JSONObject): Boolean {
+        val icon = c.optString("icon").trim().lowercase()
+        if (icon.contains("taxi") || icon.contains("car")) return true
+        val capType = c.optString("capsuleType").trim()
+        if (capType == AmapTransitCard.TAXI) return true
+        return c.optString("text").trim().contains("打车")
+    }
+
     fun walkOrBike(c: JSONObject): Boolean = walking(c) || cycling(c)
 
-    /** The walk or bike ride before ride [ride] of the plan, or after the last one. */
+    fun nonTransit(c: JSONObject): Boolean = walking(c) || cycling(c) || taxi(c)
+
+    /** The walk, bike, or taxi connecting leg before ride [ride] of the plan, or after the last one. */
     private fun walk(
         c: JSONObject,
         segs: JSONArray?,
         ride: Int,
         last: Boolean,
         plan: JSONObject?,
-        bikeSeg: JSONObject? = null,
+        connectSeg: JSONObject? = null,
     ): JSONObject {
         val bike = cycling(c)
-        val o = JSONObject().put("transportType", if (bike) AmapTransitCard.BIKE else AmapTransitCard.WALK)
+        val isTaxi = taxi(c)
+        val type = when {
+            isTaxi -> AmapTransitCard.TAXI
+            bike -> AmapTransitCard.BIKE
+            else -> AmapTransitCard.WALK
+        }
+        val o = JSONObject().put("transportType", type)
+        if (isTaxi && connectSeg != null) {
+            val onName = connectSeg.optJSONObject("on_station")?.optString("name")?.trim().orEmpty()
+            val offName = connectSeg.optJSONObject("off_station")?.optString("name")?.trim().orEmpty()
+            if (onName.isNotEmpty()) o.put("on_station", JSONObject().put("stationName", onName))
+            if (offName.isNotEmpty()) o.put("off_station", JSONObject().put("stationName", offName))
+        }
         val seg = segs?.optJSONObject(ride)
         val (rawLength, rawTime) = when {
-            bike && bikeSeg != null -> {
-                bikeSeg.optString("driverlength").trim()
-                    .ifEmpty { bikeSeg.optString("bikelength").trim() }
-                    .ifEmpty { bikeSeg.optString("footlength").trim() } to
-                    bikeSeg.optString("drivertime").trim()
-                        .ifEmpty { bikeSeg.optString("busDriveTime").trim() }
-                        .ifEmpty { bikeSeg.optString("biketime").trim() }
-                        .ifEmpty { bikeSeg.optString("foottime").trim() }
+            (bike || isTaxi) && connectSeg != null -> {
+                connectSeg.optString("driverlength").trim()
+                    .ifEmpty { connectSeg.optString("bikelength").trim() }
+                    .ifEmpty { connectSeg.optString("footlength").trim() } to
+                    connectSeg.optString("drivertime").trim()
+                        .ifEmpty { connectSeg.optString("busDriveTime").trim() }
+                        .ifEmpty { connectSeg.optString("biketime").trim() }
+                        .ifEmpty { connectSeg.optString("busWaitTime").trim() }
+                        .ifEmpty { connectSeg.optString("foottime").trim() }
             }
             seg != null -> if (bike) {
                 seg.optString("bikelength").trim()
@@ -270,7 +324,7 @@ internal object AmapTransitEntity {
             }
             else -> "" to ""
         }
-        val length = rawLength.ifEmpty { if (bike) parseDistanceMeters(c.optString("text")) else "" }
+        val length = rawLength.ifEmpty { if (bike || isTaxi) parseDistanceMeters(c.optString("text")) else "" }
         val minutes = c.optString("subText").trim().toIntOrNull()
         o.put("walkingOrRideLength", length)
         o.put("walkingOrRideDuration", rawTime.ifEmpty { minutes?.let { (it * 60).toString() }.orEmpty() })
@@ -420,13 +474,16 @@ internal object AmapTransitEntity {
 
     /** 高德's kind of leg: the capsule's when it says bus or subway, else the plan's `bustype`. */
     private fun type(c: JSONObject, seg: JSONObject?): String {
+        if (taxi(c)) return AmapTransitCard.TAXI
         when (c.optString("capsuleType").trim()) {
             "1" -> return AmapTransitCard.BUS
             "2" -> return AmapTransitCard.SUBWAY
+            "100" -> return AmapTransitCard.TAXI
         }
         when (seg?.optString("bustype")?.trim()) {
             "1" -> return AmapTransitCard.BUS
             "2" -> return AmapTransitCard.SUBWAY
+            "100" -> return AmapTransitCard.TAXI
         }
         val name = c.optString("text").trim()
         return if (name.endsWith("号线") || name.endsWith("线")) AmapTransitCard.SUBWAY else AmapTransitCard.BUS

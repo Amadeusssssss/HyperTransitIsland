@@ -544,7 +544,7 @@ final class AmapTransitCard {
             c = t.walkNavi != null ? walkNaviCard(t, t.walkNavi) : null;
             if (c == null) c = walkCard(t);
         } else if (t.current != null && TAXI.equals(trim(t.current.type))) {
-            return null;
+            c = walkCard(t);
         } else {
             c = busOrSubwayCard(t);
         }
@@ -794,7 +794,8 @@ final class AmapTransitCard {
         if (i < 0) return null;
         Leg cur = t.navi.get(i);
         boolean bike = BIKE.equals(trim(cur.type));
-        String mode = bike ? "骑行" : "步行";
+        boolean taxi = TAXI.equals(trim(cur.type));
+        String mode = taxi ? "打车" : (bike ? "骑行" : "步行");
         String from = walkFrom(t, i);
         String to = walkTo(t, i);
         String summary = walkSummary(mode, number(cur.walkLength), number(cur.walkDuration));
@@ -810,7 +811,7 @@ final class AmapTransitCard {
         c.lockSubtitle = summary;
         // cardButtonText (L0 「%1$s导航」), onGaodePtNaviBeginNaviBtnClick: 高德's own navigation
         // of this walk, started from the card and never by itself.
-        c.button = mode + "导航";
+        c.button = taxi ? "" : mode + "导航";
         return c;
     }
 
