@@ -694,6 +694,7 @@ internal object AmapTransitIsland {
                 .put("picMiddle", PIC_PIN)
                 .put("picEnd", PIC_FLAG))
         }
+        AmapTransitRear.attach(o, c, model)
         return o
     }
 
