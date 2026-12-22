@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var checkingUpdate by mutableStateOf(false)
+    private var manualUpdateFeedback by mutableStateOf(false)
     private var updateSummary by mutableStateOf("")
     private var availableRelease by mutableStateOf<UpdateChecker.ReleaseInfo?>(null)
     private var showUpdateDialog by mutableStateOf(false)
@@ -210,30 +211,42 @@ class MainActivity : ComponentActivity() {
                 val pending = availableRelease
                 if (pending != null) {
                     if (!silent) showUpdateDialog = true
-                } else if (!checkingUpdate) {
+                } else if (checkingUpdate) {
+                    if (!silent) {
+                        manualUpdateFeedback = true
+                        updateSummary = getString(R.string.check_update_checking)
+                    }
+                } else {
                     checkingUpdate = true
+                    manualUpdateFeedback = !silent
                     if (!silent) updateSummary = getString(R.string.check_update_checking)
                     scope.launch {
-                        when (val res = UpdateChecker.check(BuildConfig.VERSION_NAME)) {
-                            is UpdateChecker.Result.UpdateAvailable -> {
-                                appPrefs.edit().putLong(KEY_LAST_AUTO_CHECK_MS, System.currentTimeMillis()).apply()
-                                availableRelease = res.release
-                                updateSummary = getString(R.string.check_update_found, res.release.version)
-                                showUpdateDialog = true
-                            }
-                            is UpdateChecker.Result.UpToDate -> {
-                                appPrefs.edit().putLong(KEY_LAST_AUTO_CHECK_MS, System.currentTimeMillis()).apply()
-                                if (!silent) {
-                                    updateSummary = getString(R.string.check_update_latest, res.currentVersion)
+                        try {
+                            val res = UpdateChecker.check(BuildConfig.VERSION_NAME)
+                            val showFeedback = !silent || manualUpdateFeedback
+                            when (res) {
+                                is UpdateChecker.Result.UpdateAvailable -> {
+                                    appPrefs.edit().putLong(KEY_LAST_AUTO_CHECK_MS, System.currentTimeMillis()).apply()
+                                    availableRelease = res.release
+                                    updateSummary = getString(R.string.check_update_found, res.release.version)
+                                    showUpdateDialog = true
+                                }
+                                is UpdateChecker.Result.UpToDate -> {
+                                    appPrefs.edit().putLong(KEY_LAST_AUTO_CHECK_MS, System.currentTimeMillis()).apply()
+                                    if (showFeedback) {
+                                        updateSummary = getString(R.string.check_update_latest, res.currentVersion)
+                                    }
+                                }
+                                is UpdateChecker.Result.Error -> {
+                                    if (showFeedback) {
+                                        updateSummary = getString(R.string.check_update_error, res.message)
+                                    }
                                 }
                             }
-                            is UpdateChecker.Result.Error -> {
-                                if (!silent) {
-                                    updateSummary = getString(R.string.check_update_error, res.message)
-                                }
-                            }
+                        } finally {
+                            checkingUpdate = false
+                            manualUpdateFeedback = false
                         }
-                        checkingUpdate = false
                     }
                 }
             }
