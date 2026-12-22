@@ -4,6 +4,7 @@
     <string name="status_active_title">运行正常</string>
     <string name="status_inactive_title">尚未生效</string>
     <string name="status_detail_active">版本 %1$s · 服务已连接</string>
+    <string name="status_detail_scopes_only">版本 %1$s · 作用域已生效（Xposed 服务未连接）</string>
     <string name="status_detail_inactive">请先在 LSPosed 中启用并重启相关应用</string>
     <string name="status_tap_refresh">点此刷新状态</string>
     <string name="scope_amap">高德地图</string>
@@ -38,6 +39,15 @@
     <string name="btn_prev_step">上一步</string>
     <string name="btn_next_step">下一步</string>
     <string name="btn_stop_demo">结束</string>
+    <string name="export_debug_log_title">导出诊断日志</string>
+    <string name="export_debug_log_summary">一键采集设备信息、SystemUI 与高德进程运行日志用于反馈排查</string>
+    <string name="export_debug_log_collecting">正在采集诊断日志…</string>
+    <string name="debug_dialog_title">诊断日志</string>
+    <string name="debug_dialog_copied">已复制到剪贴板</string>
+    <string name="debug_dialog_saved">已保存日志文件</string>
+    <string name="debug_dialog_save_fail">保存失败：%1$s</string>
+    <string name="btn_copy_log">复制日志</string>
+    <string name="btn_save_log">保存文件</string>
     <string name="dump_capture_title">导出行程调试日志</string>
     <string name="dump_capture_summary">用于反馈定位异常，将本次导航记录保存至高德本地目录</string>
     <string name="pref_mock_loc_debug">允许调试模拟定位</string>

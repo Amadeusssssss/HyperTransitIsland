@@ -3,16 +3,20 @@ package io.github.amadeusssssss.hypertransit
 import android.app.Activity
 import android.app.LocaleManager
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -60,6 +64,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,7 +75,13 @@ import io.github.libxposed.service.XposedServiceHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.coroutines.resume
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -108,6 +119,27 @@ class MainActivity : ComponentActivity() {
     private var showcaseError by mutableStateOf("")
     private var dumpResult by mutableStateOf("")
 
+    private var collectingDebugLog by mutableStateOf(false)
+    private var debugReportText by mutableStateOf("")
+    private var showDebugDialog by mutableStateOf(false)
+    private var debugDialogStatus by mutableStateOf("")
+    private var syncedLocalPrefsWithoutService = false
+
+    private val createDebugLogLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri == null || debugReportText.isEmpty()) return@registerForActivityResult
+        runCatching {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(debugReportText.toByteArray(Charsets.UTF_8))
+            } ?: error("unable to open output stream")
+        }.onSuccess {
+            debugDialogStatus = getString(R.string.debug_dialog_saved)
+        }.onFailure { t ->
+            debugDialogStatus = getString(R.string.debug_dialog_save_fail, t.message ?: t.javaClass.simpleName)
+        }
+    }
+
     private var checkingUpdate by mutableStateOf(false)
     private var updateSummary by mutableStateOf("")
     private var availableRelease by mutableStateOf<UpdateChecker.ReleaseInfo?>(null)
@@ -127,10 +159,20 @@ class MainActivity : ComponentActivity() {
                 val prefs = runCatching { svc.getRemotePreferences(TransitContract.PREFS_NAME) }.getOrNull()
                 remotePrefs = prefs
                 if (prefs != null) {
-                    enabled = prefs.getBoolean(TransitContract.KEY_ENABLED, true)
-                    waitCountdown = prefs.getBoolean(TransitContract.KEY_WAIT_COUNTDOWN, false)
-                    takeoverHmc = prefs.getBoolean(TransitContract.KEY_TAKEOVER_HMC, true)
-                    mockLocDebug = prefs.getBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, false)
+                    val en = prefs.getBoolean(TransitContract.KEY_ENABLED, enabled)
+                    val wc = prefs.getBoolean(TransitContract.KEY_WAIT_COUNTDOWN, waitCountdown)
+                    val th = prefs.getBoolean(TransitContract.KEY_TAKEOVER_HMC, takeoverHmc)
+                    val md = prefs.getBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, mockLocDebug)
+                    enabled = en
+                    waitCountdown = wc
+                    takeoverHmc = th
+                    mockLocDebug = md
+                    appPrefs.edit()
+                        .putBoolean(TransitContract.KEY_ENABLED, en)
+                        .putBoolean(TransitContract.KEY_WAIT_COUNTDOWN, wc)
+                        .putBoolean(TransitContract.KEY_TAKEOVER_HMC, th)
+                        .putBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, md)
+                        .apply()
                 }
             }
         }
@@ -147,6 +189,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        enabled = appPrefs.getBoolean(TransitContract.KEY_ENABLED, true)
+        waitCountdown = appPrefs.getBoolean(TransitContract.KEY_WAIT_COUNTDOWN, false)
+        takeoverHmc = appPrefs.getBoolean(TransitContract.KEY_TAKEOVER_HMC, true)
+        mockLocDebug = appPrefs.getBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, false)
         autoCheckUpdate = appPrefs.getBoolean(KEY_AUTO_CHECK_UPDATE, true)
         appLanguageTag = readAppLanguageTag()
         XposedServiceHelper.registerListener(listener)
@@ -227,6 +273,22 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+                if (showDebugDialog) {
+                    DebugLogDialog(
+                        reportText = debugReportText,
+                        statusMessage = debugDialogStatus,
+                        onDismiss = { showDebugDialog = false },
+                        onCopy = {
+                            val cm = getSystemService(ClipboardManager::class.java)
+                            cm?.setPrimaryClip(ClipData.newPlainText("HyperTransitIsland Debug Log", debugReportText))
+                            debugDialogStatus = getString(R.string.debug_dialog_copied)
+                        },
+                        onSave = {
+                            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date())
+                            createDebugLogLauncher.launch("HyperTransitIsland_debug_$stamp.txt")
+                        },
+                    )
+                }
                 TransitSettingsScreen(
                     apiVersion = apiVersion,
                     amapInstalled = amapInstalled,
@@ -244,6 +306,7 @@ class MainActivity : ComponentActivity() {
                     showcaseLabel = showcaseLabel,
                     showcaseError = showcaseError,
                     dumpResult = dumpResult,
+                    collectingDebugLog = collectingDebugLog,
                     autoCheckUpdate = autoCheckUpdate,
                     appLanguageTag = appLanguageTag,
                     updateSummary = updateSummary,
@@ -268,6 +331,17 @@ class MainActivity : ComponentActivity() {
                     onStepShowcase = { delta -> stepShowcase(delta) },
                     onStopShowcase = { stopShowcase() },
                     onDumpCapture = { dumpCapture() },
+                    onExportDebugLog = {
+                        if (!collectingDebugLog) {
+                            collectingDebugLog = true
+                            debugDialogStatus = ""
+                            scope.launch {
+                                debugReportText = collectDebugReport()
+                                collectingDebugLog = false
+                                showDebugDialog = true
+                            }
+                        }
+                    },
                     onOpenReleases = { openUrl(UpdateChecker.RELEASES_PAGE) },
                     onSelectLanguage = { tag -> applyAppLanguage(tag) },
                     onToggleAutoCheckUpdate = { v ->
@@ -313,7 +387,25 @@ class MainActivity : ComponentActivity() {
                 .setPackage(TransitContract.PKG_AMAP)
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                 .putExtra("transit", "ping")
-        ) { res -> amapPing = res }
+        ) { res ->
+            amapPing = res
+            if (res.startsWith("ok|") && remotePrefs == null && !syncedLocalPrefsWithoutService) {
+                syncedLocalPrefsWithoutService = true
+                broadcastAllLocalPrefs()
+            }
+        }
+    }
+
+    private fun broadcastAllLocalPrefs() {
+        sendBroadcast(
+            Intent(TransitContract.ACTION_AMAP_PROBE)
+                .setPackage(TransitContract.PKG_AMAP)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                .putExtra(TransitContract.KEY_ENABLED, enabled)
+                .putExtra(TransitContract.KEY_WAIT_COUNTDOWN, waitCountdown)
+                .putExtra(TransitContract.KEY_TAKEOVER_HMC, takeoverHmc)
+                .putExtra(TransitContract.KEY_MOCK_LOC_DEBUG, mockLocDebug)
+        )
     }
 
     private suspend fun restartScope(): Boolean = withContext(Dispatchers.IO) {
@@ -332,12 +424,117 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveAndSync(key: String, value: Boolean) {
+        appPrefs.edit().putBoolean(key, value).apply()
         remotePrefs?.edit()?.putBoolean(key, value)?.apply()
         sendBroadcast(
             Intent(TransitContract.ACTION_AMAP_PROBE)
                 .setPackage(TransitContract.PKG_AMAP)
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                 .putExtra(key, value)
+        )
+    }
+
+    private fun packageVersion(pkg: String): String = runCatching {
+        val info = packageManager.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+        "${info.versionName.orEmpty()} (${info.longVersionCode})"
+    }.getOrDefault("not installed")
+
+    private suspend fun sendOrderedAsync(intent: Intent, timeoutMs: Long = 2_000L): String =
+        withTimeoutOrNull(timeoutMs) {
+            suspendCancellableCoroutine { cont ->
+                sendOrderedBroadcast(
+                    intent,
+                    null,
+                    object : BroadcastReceiver() {
+                        override fun onReceive(context: Context, intent: Intent) {
+                            if (cont.isActive) cont.resume(resultData.orEmpty())
+                        }
+                    },
+                    null,
+                    Activity.RESULT_OK,
+                    null,
+                    null,
+                )
+            }
+        }.orEmpty()
+
+    private suspend fun collectDebugReport(): String {
+        val sysuiPingNow = sendOrderedAsync(
+            Intent(TransitContract.ACTION_SYSUI_PROBE)
+                .setPackage(TransitContract.PKG_SYSUI)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                .putExtra("op", "ping")
+        )
+        val sysuiStatusNow = sendOrderedAsync(
+            Intent(TransitContract.ACTION_SYSUI_PROBE)
+                .setPackage(TransitContract.PKG_SYSUI)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                .putExtra("op", "status")
+        )
+        val sysuiLogNow = sendOrderedAsync(
+            Intent(TransitContract.ACTION_SYSUI_PROBE)
+                .setPackage(TransitContract.PKG_SYSUI)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                .putExtra("op", "log")
+                .putExtra("max", 100)
+        )
+        val amapPingNow = sendOrderedAsync(
+            Intent(TransitContract.ACTION_AMAP_PROBE)
+                .setPackage(TransitContract.PKG_AMAP)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                .putExtra("transit", "ping")
+        )
+        val amapStatusNow = sendOrderedAsync(
+            Intent(TransitContract.ACTION_AMAP_PROBE)
+                .setPackage(TransitContract.PKG_AMAP)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                .putExtra("transit", "status")
+        )
+        val amapLogNow = sendOrderedAsync(
+            Intent(TransitContract.ACTION_AMAP_PROBE)
+                .setPackage(TransitContract.PKG_AMAP)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                .putExtra("transit", "log")
+                .putExtra("max", 100)
+        )
+        sysuiPing = sysuiPingNow
+        amapPing = amapPingNow
+
+        val osName = DebugReport.readSystemProperty("ro.mi.os.version.name")
+            .ifEmpty { DebugReport.readSystemProperty("ro.build.version.incremental") }
+        val fwName = runCatching { service?.javaClass?.getMethod("getFrameworkName")?.invoke(service) as? String }.getOrNull().orEmpty()
+        val fwVer = runCatching { service?.javaClass?.getMethod("getFrameworkVersion")?.invoke(service) as? String }.getOrNull().orEmpty()
+        val generatedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.ROOT).format(Date())
+        val prefsSummary = "enabled=$enabled waitCountdown=$waitCountdown takeoverHmc=$takeoverHmc mockLocDebug=$mockLocDebug autoCheckUpdate=$autoCheckUpdate lang=${appLanguageTag.ifEmpty { "system" }}"
+
+        return DebugReport.buildReport(
+            DebugReport.Snapshot(
+                generatedAt = generatedAt,
+                moduleVersion = BuildConfig.VERSION_NAME,
+                moduleVersionCode = BuildConfig.VERSION_CODE,
+                packageName = packageName,
+                manufacturer = Build.MANUFACTURER,
+                model = Build.MODEL,
+                device = Build.DEVICE,
+                androidRelease = Build.VERSION.RELEASE,
+                sdkInt = Build.VERSION.SDK_INT,
+                osVersion = osName,
+                buildDisplay = Build.DISPLAY,
+                amapVersion = packageVersion(TransitContract.PKG_AMAP),
+                sysuiVersion = packageVersion(TransitContract.PKG_SYSUI),
+                hmcVersion = packageVersion(TransitContract.PKG_HMC),
+                apiVersion = apiVersion,
+                frameworkName = fwName,
+                frameworkVersion = fwVer,
+                remotePrefsReady = remotePrefs != null,
+                prefsSummary = prefsSummary,
+                sysuiPing = sysuiPingNow,
+                sysuiStatus = sysuiStatusNow,
+                sysuiLog = sysuiLogNow,
+                amapPing = amapPingNow,
+                amapStatus = amapStatusNow,
+                amapLog = amapLogNow,
+            )
         )
     }
 
@@ -442,6 +639,7 @@ private fun TransitSettingsScreen(
     showcaseLabel: String,
     showcaseError: String,
     dumpResult: String,
+    collectingDebugLog: Boolean,
     autoCheckUpdate: Boolean,
     appLanguageTag: String,
     updateSummary: String,
@@ -454,6 +652,7 @@ private fun TransitSettingsScreen(
     onStepShowcase: (Int) -> Unit,
     onStopShowcase: () -> Unit,
     onDumpCapture: () -> Unit,
+    onExportDebugLog: () -> Unit,
     onOpenReleases: () -> Unit,
     onSelectLanguage: (String) -> Unit,
     onToggleAutoCheckUpdate: (Boolean) -> Unit,
@@ -518,7 +717,8 @@ private fun TransitSettingsScreen(
             item(key = "status_bento") {
                 val amapOk = amapPing.startsWith("ok|")
                 val sysuiOk = sysuiPing.startsWith("ok|")
-                val allReady = apiVersion > 0 && amapOk && sysuiOk
+                val activation = DebugReport.resolveActivation(apiVersion, amapOk, sysuiOk)
+                val allReady = activation != DebugReport.ActivationState.INACTIVE
                 val dark = isSystemInDarkTheme()
 
                 val heroBg = if (allReady) {
@@ -600,10 +800,13 @@ private fun TransitSettingsScreen(
                                         fontWeight = FontWeight.Bold,
                                     )
                                     Text(
-                                        text = if (apiVersion > 0) {
-                                            stringResource(R.string.status_detail_active, BuildConfig.VERSION_NAME)
-                                        } else {
-                                            stringResource(R.string.status_detail_inactive)
+                                        text = when (activation) {
+                                            DebugReport.ActivationState.ACTIVE_FULL ->
+                                                stringResource(R.string.status_detail_active, BuildConfig.VERSION_NAME)
+                                            DebugReport.ActivationState.ACTIVE_SCOPES_ONLY ->
+                                                stringResource(R.string.status_detail_scopes_only, BuildConfig.VERSION_NAME)
+                                            DebugReport.ActivationState.INACTIVE ->
+                                                stringResource(R.string.status_detail_inactive)
                                         },
                                         style = MiuixTheme.textStyles.footnote1,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -781,6 +984,15 @@ private fun TransitSettingsScreen(
                             }
                         }
                         BasicComponent(
+                            title = stringResource(R.string.export_debug_log_title),
+                            summary = if (collectingDebugLog) {
+                                stringResource(R.string.export_debug_log_collecting)
+                            } else {
+                                stringResource(R.string.export_debug_log_summary)
+                            },
+                            onClick = onExportDebugLog,
+                        )
+                        BasicComponent(
                             title = stringResource(R.string.dump_capture_title),
                             summary = dumpResult.ifEmpty { stringResource(R.string.dump_capture_summary) },
                             onClick = onDumpCapture,
@@ -935,6 +1147,76 @@ private fun UpdateAvailableDialog(
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(stringResource(R.string.btn_update_download))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DebugLogDialog(
+    reportText: String,
+    statusMessage: String,
+    onDismiss: () -> Unit,
+    onCopy: () -> Unit,
+    onSave: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.debug_dialog_title),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                        .padding(10.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text(
+                            text = reportText,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+                if (statusMessage.isNotEmpty()) {
+                    Text(
+                        text = statusMessage,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Button(
+                        onClick = onCopy,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.btn_copy_log))
+                    }
+                    Button(
+                        onClick = onSave,
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.btn_save_log))
                     }
                 }
             }

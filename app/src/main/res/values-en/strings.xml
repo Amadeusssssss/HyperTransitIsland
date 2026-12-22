@@ -4,6 +4,7 @@
     <string name="status_active_title">Active</string>
     <string name="status_inactive_title">Not Ready</string>
     <string name="status_detail_active">Version %1$s · Connected</string>
+    <string name="status_detail_scopes_only">Version %1$s · Scopes active (Xposed service unbound)</string>
     <string name="status_detail_inactive">Enable in LSPosed &amp; restart target apps</string>
     <string name="status_tap_refresh">Tap to refresh</string>
     <string name="scope_amap">Amap</string>
@@ -38,6 +39,15 @@
     <string name="btn_prev_step">Prev</string>
     <string name="btn_next_step">Next</string>
     <string name="btn_stop_demo">Stop</string>
+    <string name="export_debug_log_title">Export Diagnostic Log</string>
+    <string name="export_debug_log_summary">Collect device info, SystemUI, and Amap runtime logs for troubleshooting</string>
+    <string name="export_debug_log_collecting">Collecting diagnostic logs…</string>
+    <string name="debug_dialog_title">Diagnostic Log</string>
+    <string name="debug_dialog_copied">Copied to clipboard</string>
+    <string name="debug_dialog_saved">Log file saved</string>
+    <string name="debug_dialog_save_fail">Save failed: %1$s</string>
+    <string name="btn_copy_log">Copy Log</string>
+    <string name="btn_save_log">Save File</string>
     <string name="dump_capture_title">Export Trip Debug Log</string>
     <string name="dump_capture_summary">Save trip records to Amap directory for troubleshooting</string>
     <string name="pref_mock_loc_debug">Allow Debug Mock Location</string>
