@@ -572,6 +572,9 @@ internal object AmapTransitIsland {
                 .onFailure { Xp.log(TAG + "custom focus card skipped: $it") }
         }
         extras.putString(TransitContract.EXTRA_OWNER, TransitContract.OWNER_VALUE)
+        AmapTransitDisplay.encode(c.kind, model, param)?.let {
+            extras.putString(TransitContract.EXTRA_DISPLAY, it)
+        }
         val small = ctx.resources.getIdentifier("notification_amap", "drawable", ctx.packageName)
             .takeIf { it != 0 } ?: ctx.applicationInfo.icon
         val n = Notification.Builder(ctx, CHANNEL)
