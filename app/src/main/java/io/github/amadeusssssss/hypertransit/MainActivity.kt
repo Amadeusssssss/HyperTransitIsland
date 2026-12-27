@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
 
     private var enabled by mutableStateOf(true)
     private var waitCountdown by mutableStateOf(false)
+    private var rearCard by mutableStateOf(false)
     private var takeoverHmc by mutableStateOf(true)
     private var mockLocDebug by mutableStateOf(false)
 
@@ -163,15 +164,18 @@ class MainActivity : ComponentActivity() {
                 if (prefs != null) {
                     val en = prefs.getBoolean(TransitContract.KEY_ENABLED, enabled)
                     val wc = prefs.getBoolean(TransitContract.KEY_WAIT_COUNTDOWN, waitCountdown)
+                    val rc = prefs.getBoolean(TransitContract.KEY_REAR_CARD, rearCard)
                     val th = prefs.getBoolean(TransitContract.KEY_TAKEOVER_HMC, takeoverHmc)
                     val md = prefs.getBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, mockLocDebug)
                     enabled = en
                     waitCountdown = wc
+                    rearCard = rc
                     takeoverHmc = th
                     mockLocDebug = md
                     appPrefs.edit()
                         .putBoolean(TransitContract.KEY_ENABLED, en)
                         .putBoolean(TransitContract.KEY_WAIT_COUNTDOWN, wc)
+                        .putBoolean(TransitContract.KEY_REAR_CARD, rc)
                         .putBoolean(TransitContract.KEY_TAKEOVER_HMC, th)
                         .putBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, md)
                         .apply()
@@ -193,6 +197,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         enabled = appPrefs.getBoolean(TransitContract.KEY_ENABLED, true)
         waitCountdown = appPrefs.getBoolean(TransitContract.KEY_WAIT_COUNTDOWN, false)
+        rearCard = appPrefs.getBoolean(TransitContract.KEY_REAR_CARD, false)
         takeoverHmc = appPrefs.getBoolean(TransitContract.KEY_TAKEOVER_HMC, true)
         mockLocDebug = appPrefs.getBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, false)
         autoCheckUpdate = appPrefs.getBoolean(KEY_AUTO_CHECK_UPDATE, true)
@@ -315,6 +320,7 @@ class MainActivity : ComponentActivity() {
                     restarting = restarting,
                     enabled = enabled,
                     waitCountdown = waitCountdown,
+                    rearCard = rearCard,
                     takeoverHmc = takeoverHmc,
                     mockLocDebug = mockLocDebug,
                     showcaseIndex = showcaseIndex,
@@ -335,6 +341,10 @@ class MainActivity : ComponentActivity() {
                     onToggleWaitCountdown = { v ->
                         waitCountdown = v
                         saveAndSync(TransitContract.KEY_WAIT_COUNTDOWN, v)
+                    },
+                    onToggleRearCard = { v ->
+                        rearCard = v
+                        saveAndSync(TransitContract.KEY_REAR_CARD, v)
                     },
                     onToggleTakeoverHmc = { v ->
                         takeoverHmc = v
@@ -420,6 +430,7 @@ class MainActivity : ComponentActivity() {
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                 .putExtra(TransitContract.KEY_ENABLED, enabled)
                 .putExtra(TransitContract.KEY_WAIT_COUNTDOWN, waitCountdown)
+                .putExtra(TransitContract.KEY_REAR_CARD, rearCard)
                 .putExtra(TransitContract.KEY_TAKEOVER_HMC, takeoverHmc)
                 .putExtra(TransitContract.KEY_MOCK_LOC_DEBUG, mockLocDebug)
         )
@@ -527,7 +538,7 @@ class MainActivity : ComponentActivity() {
         val fwName = runCatching { service?.javaClass?.getMethod("getFrameworkName")?.invoke(service) as? String }.getOrNull().orEmpty()
         val fwVer = runCatching { service?.javaClass?.getMethod("getFrameworkVersion")?.invoke(service) as? String }.getOrNull().orEmpty()
         val generatedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.ROOT).format(Date())
-        val prefsSummary = "enabled=$enabled waitCountdown=$waitCountdown takeoverHmc=$takeoverHmc mockLocDebug=$mockLocDebug autoCheckUpdate=$autoCheckUpdate lang=${appLanguageTag.ifEmpty { "system" }}"
+        val prefsSummary = "enabled=$enabled waitCountdown=$waitCountdown rearCard=$rearCard takeoverHmc=$takeoverHmc mockLocDebug=$mockLocDebug autoCheckUpdate=$autoCheckUpdate lang=${appLanguageTag.ifEmpty { "system" }}"
 
         return DebugReport.buildReport(
             DebugReport.Snapshot(
@@ -655,6 +666,7 @@ private fun TransitSettingsScreen(
     restarting: Boolean,
     enabled: Boolean,
     waitCountdown: Boolean,
+    rearCard: Boolean,
     takeoverHmc: Boolean,
     mockLocDebug: Boolean,
     showcaseIndex: Int,
@@ -670,6 +682,7 @@ private fun TransitSettingsScreen(
     onRestartScope: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
     onToggleWaitCountdown: (Boolean) -> Unit,
+    onToggleRearCard: (Boolean) -> Unit,
     onToggleTakeoverHmc: (Boolean) -> Unit,
     onToggleMockLocDebug: (Boolean) -> Unit,
     onStepShowcase: (Int) -> Unit,
@@ -926,12 +939,20 @@ private fun TransitSettingsScreen(
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut(),
                         ) {
-                            SwitchPreference(
-                                title = stringResource(R.string.pref_wait_countdown),
-                                summary = stringResource(R.string.pref_wait_countdown_summary),
-                                checked = waitCountdown,
-                                onCheckedChange = onToggleWaitCountdown,
-                            )
+                            Column {
+                                SwitchPreference(
+                                    title = stringResource(R.string.pref_wait_countdown),
+                                    summary = stringResource(R.string.pref_wait_countdown_summary),
+                                    checked = waitCountdown,
+                                    onCheckedChange = onToggleWaitCountdown,
+                                )
+                                SwitchPreference(
+                                    title = stringResource(R.string.pref_rear_card),
+                                    summary = stringResource(R.string.pref_rear_card_summary),
+                                    checked = rearCard,
+                                    onCheckedChange = onToggleRearCard,
+                                )
+                            }
                         }
                     }
                 }

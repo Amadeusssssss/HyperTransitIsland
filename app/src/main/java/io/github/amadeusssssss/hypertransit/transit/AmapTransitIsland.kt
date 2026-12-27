@@ -56,6 +56,7 @@ internal object AmapTransitIsland {
     private const val CHANNEL = TransitContract.CHANNEL_ID
 
     @Volatile var takeoverHmc = true
+    @Volatile var rearCardEnabled = false
     private var heldHmc = 0
 
     private const val PIC = "miui.focus.pic_mc_transit"
@@ -440,8 +441,9 @@ internal object AmapTransitIsland {
         // A new milestone floats once and may alert; the same one reposted stays quiet.
         val milestone = c.status + "|" + c.kind != lastStatus
         // Visual-state fingerprint dedup: skip redundant Bitmap draws & Binder IPC on GPS jitter.
-        val fp = model?.fingerprint()
-            ?: "${c.kind}|${c.status}|$title|$content|$lineRow|${c.progress}|${trip.current?.remain}"
+        val fp = (model?.fingerprint()
+            ?: "${c.kind}|${c.status}|$title|$content|$lineRow|${c.progress}|${trip.current?.remain}") +
+            "|$rearCardEnabled"
         if (posted && !milestone && fp == lastFingerprint) return
         lastStatus = c.status + "|" + c.kind
         lastFingerprint = fp
@@ -572,12 +574,14 @@ internal object AmapTransitIsland {
                 .onFailure { Xp.log(TAG + "custom focus card skipped: $it") }
             // SubScreenCenter renders the rear display from these two keys; without them it
             // falls back to SmartAssistant's car_hailing template (the white car card).
-            runCatching { AmapTransitFocus.buildRearCards(model, tap, walkPress, nativeTurnCard) }
-                .onSuccess { (day, night) ->
-                    extras.putParcelable("miui.rear.rv", day)
-                    extras.putParcelable("miui.rear.rvAOD", night)
-                }
-                .onFailure { Xp.log(TAG + "custom rear card skipped: $it") }
+            if (rearCardEnabled) {
+                runCatching { AmapTransitFocus.buildRearCards(model, tap, walkPress, nativeTurnCard) }
+                    .onSuccess { (day, night) ->
+                        extras.putParcelable("miui.rear.rv", day)
+                        extras.putParcelable("miui.rear.rvAOD", night)
+                    }
+                    .onFailure { Xp.log(TAG + "custom rear card skipped: $it") }
+            }
         }
         extras.putString(TransitContract.EXTRA_OWNER, TransitContract.OWNER_VALUE)
         AmapTransitDisplay.encode(c.kind, model, param)?.let {

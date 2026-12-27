@@ -1227,12 +1227,14 @@ internal object AmapTransitFocus {
             rv.setViewVisibility(R.id.mc_tf_title_pill, View.GONE)
         }
 
-        if (m.eta.isNotEmpty() && m.actionButton.isEmpty()) {
-            rv.setViewVisibility(R.id.mc_tf_eta, View.VISIBLE)
-            rv.setTextViewText(R.id.mc_tf_eta, m.eta)
-            rv.setTextColor(R.id.mc_tf_eta, subInk)
-        } else {
-            rv.setViewVisibility(R.id.mc_tf_eta, View.GONE)
+        if (target == CardTarget.FRONT) {
+            if (m.eta.isNotEmpty() && m.actionButton.isEmpty()) {
+                rv.setViewVisibility(R.id.mc_tf_eta, View.VISIBLE)
+                rv.setTextViewText(R.id.mc_tf_eta, m.eta)
+                rv.setTextColor(R.id.mc_tf_eta, subInk)
+            } else {
+                rv.setViewVisibility(R.id.mc_tf_eta, View.GONE)
+            }
         }
 
         // 3. Line 2: content row
@@ -1281,13 +1283,15 @@ internal object AmapTransitFocus {
             }
         }
 
-        // 5. Optional 36dp walk-navi CTA button
-        if (m.actionButton.isNotEmpty() && walkTap != null) {
-            rv.setViewVisibility(R.id.mc_tf_action, View.VISIBLE)
-            rv.setImageViewIcon(R.id.mc_tf_action, Icon.createWithBitmap(cachedActionButton(m.actionButton, dark, d)))
-            rv.setOnClickPendingIntent(R.id.mc_tf_action, walkTap)
-        } else {
-            rv.setViewVisibility(R.id.mc_tf_action, View.GONE)
+        // 5. Optional 36dp walk-navi CTA button (foreground card only)
+        if (target == CardTarget.FRONT) {
+            if (m.actionButton.isNotEmpty() && walkTap != null) {
+                rv.setViewVisibility(R.id.mc_tf_action, View.VISIBLE)
+                rv.setImageViewIcon(R.id.mc_tf_action, Icon.createWithBitmap(cachedActionButton(m.actionButton, dark, d)))
+                rv.setOnClickPendingIntent(R.id.mc_tf_action, walkTap)
+            } else {
+                rv.setViewVisibility(R.id.mc_tf_action, View.GONE)
+            }
         }
 
         // 6. Multi-segment proportional track
@@ -1332,13 +1336,13 @@ internal object AmapTransitFocus {
         }
 
         if (target == CardTarget.REAR) {
-            styleRearCard(rv, m, dark)
+            styleRearCard(rv, m, dark, d)
         }
 
         return rv
     }
 
-    private fun styleRearCard(rv: RemoteViews, m: Model, dark: Boolean) {
+    private fun styleRearCard(rv: RemoteViews, m: Model, dark: Boolean, d: Float) {
         rv.setInt(
             R.id.mc_transit_focus_root,
             "setBackgroundColor",
@@ -1359,10 +1363,10 @@ internal object AmapTransitFocus {
             R.id.mc_tf_middle_spacer,
             if (m.footerPill == null) View.VISIBLE else View.GONE,
         )
-        // Normal waiting/riding cards get slightly larger type; warnings stay compact.
+        // Compact guidance/transfer cards without a footer get slightly larger type; warnings stay compact.
         if (m.footerPill == null && !m.subWarn1 && m.prefix.isNotEmpty() && m.subText1.isNotEmpty()) {
-            rv.setViewPadding(R.id.mc_tf_content_row, 0, 48, 0, 0)
-            rv.setViewPadding(R.id.mc_tf_sub_row, 0, 24, 0, 0)
+            rv.setViewPadding(R.id.mc_tf_content_row, 0, (16f * d).roundToInt(), 0, 0)
+            rv.setViewPadding(R.id.mc_tf_sub_row, 0, (8f * d).roundToInt(), 0, 0)
             rv.setTextViewTextSize(R.id.mc_tf_content_pre, TypedValue.COMPLEX_UNIT_SP, 16f)
             rv.setTextViewTextSize(R.id.mc_tf_sub_text1, TypedValue.COMPLEX_UNIT_SP, 15f)
             rv.setTextViewTextSize(R.id.mc_tf_sub_text2, TypedValue.COMPLEX_UNIT_SP, 15f)

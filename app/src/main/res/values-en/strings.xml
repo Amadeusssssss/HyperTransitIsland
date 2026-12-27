@@ -26,6 +26,8 @@
     <string name="pref_enabled_summary">Show live bus &amp; subway progress in the status bar; yields to native walking guidance automatically</string>
     <string name="pref_wait_countdown">Show arrival countdown while waiting</string>
     <string name="pref_wait_countdown_summary">Display minutes until arrival in the collapsed pill, or show direction only when off</string>
+    <string name="pref_rear_card">Enable Rear Screen Transit Card</string>
+    <string name="pref_rear_card_summary">Render synced transit cards on HyperOS rear displays (e.g. Xiaomi 17 Pro / 18 Pro); keep off on devices without a rear screen</string>
     <string name="section_coexist">HyperMusicCover Integration</string>
     <string name="pref_takeover_hmc">Take over HyperMusicCover transit island</string>
     <string name="pref_takeover_hmc_summary">Takes over only the Super Island while keeping HMC lock screen map active (keep HMC\'s Amap scope enabled if needed)</string>

@@ -86,7 +86,9 @@ internal object AmapHost {
             val waitCountdown = prefs.getBoolean(TransitContract.KEY_WAIT_COUNTDOWN, false)
             val takeoverHmc = prefs.getBoolean(TransitContract.KEY_TAKEOVER_HMC, true)
             val mockDebug = prefs.getBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, false)
+            val rearCard = prefs.getBoolean(TransitContract.KEY_REAR_CARD, false)
             AmapTransitIsland.takeoverHmc = takeoverHmc
+            AmapTransitIsland.rearCardEnabled = rearCard
             AmapTransitFocus.waitCountdownInPill = waitCountdown
             AmapMockLocation.setDebugEnabled(mockDebug)
             if (!enabled) AmapTransitShare.setEnabled(false)
@@ -105,6 +107,9 @@ internal object AmapHost {
         }
         if (i.hasExtra(TransitContract.KEY_MOCK_LOC_DEBUG)) {
             AmapMockLocation.setDebugEnabled(i.getBooleanExtra(TransitContract.KEY_MOCK_LOC_DEBUG, false))
+        }
+        if (i.hasExtra(TransitContract.KEY_REAR_CARD)) {
+            AmapTransitIsland.rearCardEnabled = i.getBooleanExtra(TransitContract.KEY_REAR_CARD, false)
         }
         val op = i.getStringExtra("transit")
         val out = when (op) {
