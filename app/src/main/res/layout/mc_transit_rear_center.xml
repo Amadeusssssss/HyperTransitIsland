@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:id="@+id/mc_transit_focus_root" android:paddingLeft="99.0dp" android:paddingTop="38.0dp" android:paddingRight="7.0dp" android:paddingBottom="13.0dp" android:layout_width="match_parent" android:layout_height="match_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content">
+        <ImageView android:id="@+id/mc_tf_icon" android:layout_width="48.0dp" android:layout_height="48.0dp" android:scaleType="fitCenter" android:contentDescription="@null" android:layout_marginEnd="12.0dp" />
+        <LinearLayout android:orientation="vertical" android:layout_width="0.0dp" android:layout_height="wrap_content" android:layout_weight="1.0">
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content">
+                <TextView android:textSize="14.0sp" android:ellipsize="end" android:id="@+id/mc_tf_prefix" android:visibility="gone" android:layout_width="0.0dp" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" android:layout_weight="1.0" android:fontFamily="sans-serif" android:layout_marginEnd="6.0dp" />
+                <TextView android:id="@+id/mc_tf_eta" android:visibility="gone" android:layout_width="0.0dp" android:layout_height="0.0dp" />
+            </LinearLayout>
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3.0dp">
+                <TextView android:textSize="22.0sp" android:ellipsize="end" android:id="@+id/mc_tf_title" android:layout_width="0.0dp" android:layout_height="wrap_content" android:maxLines="2" android:includeFontPadding="false" android:layout_weight="1.0" android:fontFamily="mipro-medium" />
+                <ImageView android:id="@+id/mc_tf_title_pill" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="20.0dp" android:scaleType="fitCenter" android:adjustViewBounds="true" android:contentDescription="@null" android:layout_marginStart="6.0dp" />
+            </LinearLayout>
+            <TextView android:textSize="15.0sp" android:textStyle="bold" android:textColor="#ffffffff" android:ellipsize="end" android:id="@+id/mc_tf_eta_sub" android:background="@drawable/eta_chip" android:paddingLeft="6.0dp" android:paddingTop="3.0dp" android:paddingRight="6.0dp" android:paddingBottom="3.0dp" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2.0dp" android:maxLines="1" android:includeFontPadding="false" android:fontFamily="sans-serif" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:gravity="center_vertical" android:orientation="vertical" android:id="@+id/mc_tf_middle" android:layout_width="match_parent" android:layout_height="0.0dp" android:layout_weight="1.0">
+        <LinearLayout android:orientation="vertical" android:id="@+id/mc_tf_middle_spacer" android:visibility="gone" android:layout_width="match_parent" android:layout_height="0.0dp" android:layout_weight="1.0" />
+        <LinearLayout android:gravity="center_vertical" android:layout_gravity="center_horizontal" android:orientation="horizontal" android:id="@+id/mc_tf_content_row" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content">
+            <ImageView android:id="@+id/mc_tf_content_icon" android:visibility="gone" android:layout_width="16.0dp" android:layout_height="16.0dp" android:scaleType="fitCenter" android:contentDescription="@null" android:layout_marginEnd="5.0dp" />
+            <TextView android:textSize="15.0sp" android:ellipsize="end" android:id="@+id/mc_tf_content_pre" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="2" android:includeFontPadding="false" android:fontFamily="sans-serif" />
+            <ImageView android:id="@+id/mc_tf_content_pill" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="20.0dp" android:scaleType="fitCenter" android:adjustViewBounds="true" android:contentDescription="@null" android:layout_marginStart="6.0dp" />
+        </LinearLayout>
+        <TextView android:textSize="15.0sp" android:ellipsize="end" android:gravity="center_horizontal" android:layout_gravity="center_horizontal" android:id="@+id/mc_tf_content_post" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2.0dp" android:maxLines="2" android:includeFontPadding="false" android:fontFamily="mipro-medium" />
+        <LinearLayout android:gravity="center_vertical" android:layout_gravity="center_horizontal" android:orientation="horizontal" android:id="@+id/mc_tf_sub_row" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4.0dp">
+            <ImageView android:id="@+id/mc_tf_sub_icon1" android:visibility="gone" android:layout_width="14.0dp" android:layout_height="14.0dp" android:scaleType="fitCenter" android:contentDescription="@null" android:layout_marginEnd="4.0dp" />
+            <TextView android:textSize="14.0sp" android:ellipsize="end" android:id="@+id/mc_tf_sub_text1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="2" android:includeFontPadding="false" android:fontFamily="sans-serif" />
+            <TextView android:textSize="14.0sp" android:id="@+id/mc_tf_sub_sep" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="·" android:includeFontPadding="false" android:layout_marginStart="5.0dp" android:layout_marginEnd="5.0dp" />
+            <ImageView android:id="@+id/mc_tf_sub_icon2" android:visibility="gone" android:layout_width="14.0dp" android:layout_height="14.0dp" android:scaleType="fitCenter" android:contentDescription="@null" android:layout_marginEnd="4.0dp" />
+            <TextView android:textSize="14.0sp" android:ellipsize="end" android:id="@+id/mc_tf_sub_text2" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="2" android:includeFontPadding="false" android:fontFamily="sans-serif" />
+        </LinearLayout>
+        <ImageView android:id="@+id/mc_tf_track" android:visibility="gone" android:layout_width="match_parent" android:layout_height="18.0dp" android:layout_marginTop="6.0dp" android:scaleType="fitXY" android:contentDescription="@null" />
+    </LinearLayout>
+    <LinearLayout android:orientation="vertical" android:id="@+id/mc_tf_footer" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8.0dp">
+        <ImageView android:id="@+id/mc_tf_footer_div" android:layout_width="match_parent" android:layout_height="1.0dp" android:layout_marginBottom="6.0dp" android:scaleType="fitXY" android:contentDescription="@null" />
+        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <ImageView android:id="@+id/mc_tf_footer_pill" android:layout_width="wrap_content" android:layout_height="22.0dp" android:scaleType="fitCenter" android:adjustViewBounds="true" android:contentDescription="@null" android:layout_marginEnd="6.0dp" />
+            <TextView android:textSize="14.0sp" android:ellipsize="end" android:id="@+id/mc_tf_footer_dir" android:layout_width="0.0dp" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" android:layout_weight="1.0" android:fontFamily="sans-serif" />
+            <ImageView android:id="@+id/mc_tf_footer_icon1" android:visibility="gone" android:layout_width="14.0dp" android:layout_height="14.0dp" android:scaleType="fitCenter" android:contentDescription="@null" android:layout_marginStart="8.0dp" android:layout_marginEnd="4.0dp" />
+            <TextView android:textSize="14.0sp" android:ellipsize="end" android:id="@+id/mc_tf_footer_text1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" android:fontFamily="sans-serif" />
+            <TextView android:textSize="14.0sp" android:id="@+id/mc_tf_footer_sep" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="·" android:includeFontPadding="false" android:layout_marginStart="5.0dp" android:layout_marginEnd="5.0dp" />
+            <ImageView android:id="@+id/mc_tf_footer_icon2" android:visibility="gone" android:layout_width="14.0dp" android:layout_height="14.0dp" android:scaleType="fitCenter" android:contentDescription="@null" android:layout_marginEnd="4.0dp" />
+            <TextView android:textSize="14.0sp" android:ellipsize="end" android:id="@+id/mc_tf_footer_text2" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" android:fontFamily="sans-serif" />
+        </LinearLayout>
+    </LinearLayout>
+    <ImageView android:id="@+id/mc_tf_action" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="34.0dp" android:scaleType="fitCenter" android:adjustViewBounds="true" android:contentDescription="@null" />
+</LinearLayout>

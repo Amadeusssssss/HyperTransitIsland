@@ -12,6 +12,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.util.LruCache
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import io.github.amadeusssssss.hypertransit.BuildConfig
@@ -1149,6 +1150,28 @@ internal object AmapTransitFocus {
             buildCard(model, openTap, walkTap, dark = true, d = d, nativeTurnIcon = nativeTurnIcon)
     }
 
+    /**
+     * Back-screen card pair. SubScreenCenter reads `miui.rear.rv` / `miui.rear.rvAOD` instead of
+     * the foreground `miui.focus.*` keys, so the card must be built against a rear layout.
+     */
+    fun buildRearCards(
+        model: Model,
+        openTap: PendingIntent,
+        walkTap: PendingIntent?,
+        nativeTurnIcon: Icon? = null,
+    ): Pair<RemoteViews, RemoteViews> {
+        val d = Resources.getSystem().displayMetrics.density
+        return buildCard(model, openTap, walkTap, dark = false, d = d, nativeTurnIcon = nativeTurnIcon,
+            target = CardTarget.REAR) to
+            buildCard(model, openTap, walkTap, dark = true, d = d, nativeTurnIcon = nativeTurnIcon,
+                target = CardTarget.REAR)
+    }
+
+    internal fun shouldUseRearCenter(model: Model): Boolean =
+        model.footerPill == null && !model.subWarn1
+
+    private enum class CardTarget { FRONT, REAR }
+
     private fun buildCard(
         m: Model,
         openTap: PendingIntent,
@@ -1156,8 +1179,14 @@ internal object AmapTransitFocus {
         dark: Boolean,
         d: Float,
         nativeTurnIcon: Icon? = null,
+        target: CardTarget = CardTarget.FRONT,
     ): RemoteViews {
-        val rv = RemoteViews(BuildConfig.APPLICATION_ID, R.layout.mc_transit_focus)
+        val layout = when {
+            target == CardTarget.FRONT -> R.layout.mc_transit_focus
+            shouldUseRearCenter(m) -> R.layout.mc_transit_rear_center
+            else -> R.layout.mc_transit_rear
+        }
+        val rv = RemoteViews(BuildConfig.APPLICATION_ID, layout)
         val primaryInk = if (dark) INK_DARK_BG else INK_LIGHT_BG
         val prefixInk = if (dark) 0x8cffffff.toInt() else 0xff64748b.toInt()
         val contentInk = if (dark) 0xd9ffffff.toInt() else 0xff334155.toInt()
@@ -1302,7 +1331,42 @@ internal object AmapTransitFocus {
             rv.setViewVisibility(R.id.mc_tf_footer, View.GONE)
         }
 
+        if (target == CardTarget.REAR) {
+            styleRearCard(rv, m, dark)
+        }
+
         return rv
+    }
+
+    private fun styleRearCard(rv: RemoteViews, m: Model, dark: Boolean) {
+        rv.setInt(
+            R.id.mc_transit_focus_root,
+            "setBackgroundColor",
+            if (dark) 0xff141414.toInt() else 0xffffffff.toInt(),
+        )
+        rv.setViewVisibility(R.id.mc_tf_action, View.GONE)
+        // The foreground top-right ETA has no room on the rear card; use the chip under the title.
+        rv.setViewVisibility(R.id.mc_tf_eta, View.GONE)
+        if (m.eta.isNotEmpty()) {
+            rv.setViewVisibility(R.id.mc_tf_eta_sub, View.VISIBLE)
+            rv.setTextViewText(R.id.mc_tf_eta_sub, m.eta)
+            rv.setTextColor(R.id.mc_tf_eta_sub, 0xffffffff.toInt())
+        } else {
+            rv.setViewVisibility(R.id.mc_tf_eta_sub, View.GONE)
+        }
+        // No footer: let the spacer push the content block down into the rear safe area.
+        rv.setViewVisibility(
+            R.id.mc_tf_middle_spacer,
+            if (m.footerPill == null) View.VISIBLE else View.GONE,
+        )
+        // Normal waiting/riding cards get slightly larger type; warnings stay compact.
+        if (m.footerPill == null && !m.subWarn1 && m.prefix.isNotEmpty() && m.subText1.isNotEmpty()) {
+            rv.setViewPadding(R.id.mc_tf_content_row, 0, 48, 0, 0)
+            rv.setViewPadding(R.id.mc_tf_sub_row, 0, 24, 0, 0)
+            rv.setTextViewTextSize(R.id.mc_tf_content_pre, TypedValue.COMPLEX_UNIT_SP, 16f)
+            rv.setTextViewTextSize(R.id.mc_tf_sub_text1, TypedValue.COMPLEX_UNIT_SP, 15f)
+            rv.setTextViewTextSize(R.id.mc_tf_sub_text2, TypedValue.COMPLEX_UNIT_SP, 15f)
+        }
     }
 
     private fun bindGlyph(rv: RemoteViews, id: Int, glyph: Glyph, color: Int, d: Float) {
