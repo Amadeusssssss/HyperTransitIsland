@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -23,6 +24,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -61,14 +63,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import io.github.amadeusssssss.hypertransit.ui.TransitHeroAnimation
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
@@ -1165,10 +1170,44 @@ private fun UpdateAvailableDialog(
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.fillMaxWidth()) {
+    var posterBitmap by remember(release.posterUrl) { mutableStateOf<Bitmap?>(null) }
+    var showFullPoster by remember { mutableStateOf(false) }
+    LaunchedEffect(release.posterUrl) {
+        posterBitmap = release.posterUrl?.let { UpdateChecker.fetchPoster(it) }
+    }
+
+    if (showFullPoster && posterBitmap != null) {
+        Dialog(
+            onDismissRequest = { showFullPoster = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.92f))
+                    .clickable { showFullPoster = false }
+                    .padding(12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                posterBitmap?.let { bmp ->
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Card(modifier = Modifier.fillMaxWidth(0.92f)) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
@@ -1185,18 +1224,31 @@ private fun UpdateAvailableDialog(
                 val formattedNotes = remember(release.body) {
                     UpdateChecker.formatReleaseNotes(release.body)
                 }
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                        .padding(12.dp),
+                        .heightIn(max = if (posterBitmap != null) 520.dp else 280.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Column(
+                    posterBitmap?.let { bmp ->
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.FillWidth,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 420.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showFullPoster = true },
+                        )
+                    }
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 260.dp)
-                            .verticalScroll(rememberScrollState()),
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                            .padding(12.dp),
                     ) {
                         Text(
                             text = formattedNotes.ifEmpty { stringResource(R.string.update_dialog_empty_notes) },

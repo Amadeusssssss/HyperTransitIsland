@@ -1,8 +1,11 @@
 package io.github.amadeusssssss.hypertransit
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -32,6 +35,7 @@ object UpdateChecker {
         val htmlUrl: String,
         val apkUrl: String?,
         val body: String,
+        val posterUrl: String? = null,
     )
 
     sealed interface Result {
@@ -65,15 +69,27 @@ object UpdateChecker {
         val body = obj.optString("body").trim()
         val assets = obj.optJSONArray("assets")
         var apkUrl: String? = null
+        var posterUrl: String? = null
+        var posterPreferred = false
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val asset = assets.optJSONObject(i) ?: continue
                 val name = asset.optString("name").trim()
-                if (name.endsWith(".apk", ignoreCase = true)) {
-                    apkUrl = asset.optString("browser_download_url").trim().ifEmpty { null }
-                    if (apkUrl != null) break
+                val downloadUrl = asset.optString("browser_download_url").trim().ifEmpty { null } ?: continue
+                if (apkUrl == null && name.endsWith(".apk", ignoreCase = true)) {
+                    apkUrl = downloadUrl
+                } else if (isImageAsset(name)) {
+                    val preferred = name.contains("update", ignoreCase = true) ||
+                        name.contains("poster", ignoreCase = true)
+                    if (posterUrl == null || (preferred && !posterPreferred)) {
+                        posterUrl = downloadUrl
+                        posterPreferred = preferred
+                    }
                 }
             }
+        }
+        if (posterUrl == null) {
+            posterUrl = MD_IMAGE_URL.find(body)?.groupValues?.getOrNull(1)
         }
         ReleaseInfo(
             tagName = tagName,
@@ -81,6 +97,7 @@ object UpdateChecker {
             htmlUrl = htmlUrl,
             apkUrl = apkUrl,
             body = body,
+            posterUrl = posterUrl,
         )
     }.getOrNull()
 
@@ -92,6 +109,7 @@ object UpdateChecker {
         for (line in lines) {
             val trimmed = line.trim()
             if (trimmed.startsWith("**Full Changelog**") || trimmed.startsWith("Full Changelog:")) continue
+            if (MD_IMAGE_LINE.matches(trimmed)) continue
             var cleaned = line
                 .replace(Regex("^#{1,6}\\s+"), "")
                 .replace(Regex("^\\s*[-*]\\s+"), "• ")
@@ -104,6 +122,68 @@ object UpdateChecker {
             .replace(Regex("\n{3,}"), "\n\n")
             .trim()
     }
+
+    suspend fun fetchPoster(url: String, maxWidthPx: Int = 1080): Bitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            var currentUrl = url
+            var conn: HttpURLConnection? = null
+            try {
+                for (hop in 0..4) {
+                    conn?.disconnect()
+                    conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        instanceFollowRedirects = false
+                        connectTimeout = 8_000
+                        readTimeout = 12_000
+                        setRequestProperty("User-Agent", "HyperTransitIsland")
+                    }
+                    val code = conn.responseCode
+                    if (code in setOf(301, 302, 303, 307, 308)) {
+                        val next = conn.getHeaderField("Location")?.trim().orEmpty()
+                        if (next.isEmpty()) return@withContext null
+                        currentUrl = URL(URL(currentUrl), next).toString()
+                        continue
+                    }
+                    if (code != HttpURLConnection.HTTP_OK) return@withContext null
+                    val bytes = conn.inputStream.use { input ->
+                        val out = ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            total += n
+                            if (total > MAX_POSTER_BYTES) return@withContext null
+                            out.write(buf, 0, n)
+                        }
+                        out.toByteArray()
+                    }
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+                    var sample = 1
+                    while (bounds.outWidth / sample > maxWidthPx) {
+                        sample *= 2
+                    }
+                    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                    return@withContext BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                }
+                null
+            } finally {
+                conn?.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    private fun isImageAsset(name: String): Boolean =
+        name.endsWith(".png", ignoreCase = true) ||
+            name.endsWith(".jpg", ignoreCase = true) ||
+            name.endsWith(".jpeg", ignoreCase = true) ||
+            name.endsWith(".webp", ignoreCase = true)
+
+    private const val MAX_POSTER_BYTES = 8 * 1024 * 1024
+    private val MD_IMAGE_LINE = Regex("^!\\[[^\\]]*]\\([^)]+\\)$")
+    private val MD_IMAGE_URL = Regex("!\\[[^\\]]*]\\((https?://[^)\\s]+)\\)")
 
     suspend fun check(currentVersion: String): Result = withContext(Dispatchers.IO) {
         var conn: HttpURLConnection? = null

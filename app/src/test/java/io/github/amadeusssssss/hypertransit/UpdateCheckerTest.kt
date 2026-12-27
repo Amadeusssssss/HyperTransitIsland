@@ -82,6 +82,42 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun `parseReleaseJson extracts posterUrl from assets or markdown body and strips image line`() {
+        val withPosterAsset = """
+            {
+              "tag_name": "v0.2.0",
+              "body": "![v0.2.0 更新说明](https://example.com/fallback.png)\n- Feature A",
+              "assets": [
+                {
+                  "name": "other.png",
+                  "browser_download_url": "https://example.com/other.png"
+                },
+                {
+                  "name": "HyperTransitIsland_v0.2.0_update.png",
+                  "browser_download_url": "https://example.com/HyperTransitIsland_v0.2.0_update.png"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = UpdateChecker.parseReleaseJson(withPosterAsset)
+        assertNotNull(parsed)
+        assertEquals("https://example.com/HyperTransitIsland_v0.2.0_update.png", parsed!!.posterUrl)
+        assertEquals("• Feature A", UpdateChecker.formatReleaseNotes(parsed.body))
+
+        val withMarkdownOnly = """
+            {
+              "tag_name": "v0.2.0",
+              "body": "## Highlights\n![poster](https://example.com/poster.png)\n- Item 1",
+              "assets": []
+            }
+        """.trimIndent()
+        val parsedMd = UpdateChecker.parseReleaseJson(withMarkdownOnly)
+        assertNotNull(parsedMd)
+        assertEquals("https://example.com/poster.png", parsedMd!!.posterUrl)
+        assertEquals("Highlights\n• Item 1", UpdateChecker.formatReleaseNotes(parsedMd.body))
+    }
+
+    @Test
     fun `shouldAutoCheck respects toggle and cooldown interval`() {
         val interval = UpdateChecker.AUTO_CHECK_INTERVAL_MS
         assertFalse(UpdateChecker.shouldAutoCheck(enabled = false, lastCheckedMs = 0L, nowMs = 1_000_000L))
