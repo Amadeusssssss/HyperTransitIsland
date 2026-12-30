@@ -210,7 +210,7 @@ class AmapTransitFocusTest {
     @Test
     fun showcaseHasThreeRequestedLineTests() {
         val steps = AmapTransitShowcase.steps
-        assertEquals(8, steps.size)
+        assertEquals(20, steps.size) // 8 本地线路测试 + 12 上游效果预览
 
         // 01 天通苑北：5 号线乘车中，下一站立水桥南，5 站后到天通苑北
         val toTiantongyuan = AmapTransitCard.Trip.parse(JSONObject(steps[0].entity))
