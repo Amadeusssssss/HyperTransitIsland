@@ -88,7 +88,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import io.github.amadeusssssss.hypertransit.transit.AmapTransitRideSim
 import kotlin.coroutines.resume
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
@@ -130,10 +129,6 @@ class MainActivity : ComponentActivity() {
     private var showcaseTotal by mutableIntStateOf(0)
     private var showcaseLabel by mutableStateOf("")
     private var showcaseError by mutableStateOf("")
-    private var rideFrom by mutableStateOf("物资学院路")
-    private var rideTo by mutableStateOf("常营")
-    private var rideInfo by mutableStateOf("")
-    private var rideError by mutableStateOf("")
     private var dumpResult by mutableStateOf("")
 
     private var collectingDebugLog by mutableStateOf(false)
@@ -355,10 +350,6 @@ class MainActivity : ComponentActivity() {
                     showcaseTotal = showcaseTotal,
                     showcaseLabel = showcaseLabel,
                     showcaseError = showcaseError,
-                    rideFrom = rideFrom,
-                    rideTo = rideTo,
-                    rideInfo = rideInfo,
-                    rideError = rideError,
                     dumpResult = dumpResult,
                     collectingDebugLog = collectingDebugLog,
                     autoCheckUpdate = autoCheckUpdate,
@@ -400,13 +391,6 @@ class MainActivity : ComponentActivity() {
                     },
                     onStepShowcase = { delta -> stepShowcase(delta) },
                     onStopShowcase = { stopShowcase() },
-                    onRideFromChange = { rideFrom = it },
-                    onRideToChange = { rideTo = it },
-                    onSetRideRoute = { setRideRoute(rideFrom, rideTo) },
-                    onQuickRide = { from, to, line -> setRideRoute(from, to, line) },
-                    onWaitRide = { waitRideBus(3) },
-                    onStepRide = { stepRide(it) },
-                    onStopRide = { stopRide() },
                     onDumpCapture = { dumpCapture() },
                     onExportDebugLog = {
                         if (!collectingDebugLog) {
@@ -661,39 +645,6 @@ class MainActivity : ComponentActivity() {
         sendAmapProbe("end", "") {}
     }
 
-    private fun setRideRoute(from: String, to: String, lineHint: String = "") {
-        sendAmapProbe("ride", "set|$from|$to|$lineHint") { result ->
-            if (result.startsWith("ride|")) {
-                rideInfo = result
-                rideError = ""
-            } else {
-                rideError = getString(R.string.showcase_unreached)
-            }
-        }
-    }
-
-    private fun waitRideBus(minutes: Int = 3) {
-        rideError = ""
-        sendAmapProbe("ride", "wait|$minutes") {}
-    }
-
-    private fun stepRide(delta: Int) {
-        sendAmapProbe("ride", "step|$delta") { result ->
-            if (result.startsWith("ride|")) {
-                rideInfo = result
-                rideError = ""
-            } else {
-                rideError = getString(R.string.showcase_unreached)
-            }
-        }
-    }
-
-    private fun stopRide() {
-        rideInfo = ""
-        rideError = ""
-        sendAmapProbe("end", "") {}
-    }
-
     private fun dumpCapture() {
         sendAmapProbe("dump", "") { result ->
             dumpResult = result.ifEmpty { getString(R.string.showcase_unreached) }
@@ -775,10 +726,6 @@ private fun TransitSettingsScreen(
     showcaseTotal: Int,
     showcaseLabel: String,
     showcaseError: String,
-    rideFrom: String,
-    rideTo: String,
-    rideInfo: String,
-    rideError: String,
     dumpResult: String,
     collectingDebugLog: Boolean,
     autoCheckUpdate: Boolean,
@@ -796,13 +743,6 @@ private fun TransitSettingsScreen(
     onToggleMockLocDebug: (Boolean) -> Unit,
     onStepShowcase: (Int) -> Unit,
     onStopShowcase: () -> Unit,
-    onRideFromChange: (String) -> Unit,
-    onRideToChange: (String) -> Unit,
-    onSetRideRoute: () -> Unit,
-    onQuickRide: (String, String, String) -> Unit,
-    onWaitRide: () -> Unit,
-    onStepRide: (Int) -> Unit,
-    onStopRide: () -> Unit,
     onDumpCapture: () -> Unit,
     onExportDebugLog: () -> Unit,
     onOpenReleases: () -> Unit,
@@ -1208,158 +1148,6 @@ private fun TransitSettingsScreen(
                                 ) {
                                     Text(stringResource(R.string.btn_stop_demo))
                                 }
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        BasicComponent(
-                            title = stringResource(R.string.ride_sim_title),
-                            summary = stringResource(R.string.ride_sim_summary),
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                BasicTextField(
-                                    value = rideFrom,
-                                    onValueChange = onRideFromChange,
-                                    singleLine = true,
-                                    textStyle = androidx.compose.ui.text.TextStyle(
-                                        color = MiuixTheme.colorScheme.onSurface,
-                                        fontSize = 14.sp,
-                                    ),
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                BasicTextField(
-                                    value = rideTo,
-                                    onValueChange = onRideToChange,
-                                    singleLine = true,
-                                    textStyle = androidx.compose.ui.text.TextStyle(
-                                        color = MiuixTheme.colorScheme.onSurface,
-                                        fontSize = 14.sp,
-                                    ),
-                                )
-                            }
-                            Button(
-                                onClick = onSetRideRoute,
-                                colors = ButtonDefaults.buttonColorsPrimary(),
-                                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            ) {
-                                Text(stringResource(R.string.btn_ride_apply))
-                            }
-                        }
-                        val rp = rideInfo.split("|")
-                        val rActive = rp.size >= 6 && rp[0] == "ride" && rp[3].isNotEmpty()
-                        val rStops = if (rActive) rp[3].split(",") else emptyList()
-                        val rIdx = if (rActive) (rp[4].toIntOrNull() ?: 0) else 0
-                        val rSummary = if (rideError.isNotEmpty()) rideError else when {
-                            rActive && rIdx < rStops.size - 1 -> stringResource(
-                                R.string.ride_sim_status, rp[1], rp[2], rp[5],
-                                rStops.getOrNull(rIdx + 1).orEmpty(), rStops.size - 1 - rIdx,
-                            )
-                            rActive -> stringResource(R.string.ride_sim_arrived, rp[1], rp[2], rp[5])
-                            else -> stringResource(R.string.ride_sim_idle)
-                        }
-                        val rEta = if (rActive && rideError.isEmpty()) rp.getOrNull(7).orEmpty() else ""
-                        Text(
-                            text = if (rEta.isNotEmpty()) "$rSummary · 预计 $rEta" else rSummary,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AmapTransitRideSim.quickLines().forEach { q ->
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(
-                                            MiuixTheme.colorScheme.onSurface.copy(
-                                                alpha = if (q.bus) 0.13f else 0.06f,
-                                            ),
-                                        )
-                                        .clickable { onQuickRide(q.from, q.to, q.name) }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                ) {
-                                    Text(
-                                        text = q.name,
-                                        fontSize = 11.sp,
-                                        color = MiuixTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            }
-                            if (rActive && rp.getOrNull(6) == "bus") {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.16f))
-                                        .clickable { onWaitRide() }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.ride_sim_wait_btn),
-                                        fontSize = 11.sp,
-                                        color = MiuixTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Button(
-                                onClick = { onStepRide(-1) },
-                                enabled = rActive && rIdx > 0,
-                                modifier = Modifier.weight(1f),
-                                insideMargin = PaddingValues(vertical = 8.dp),
-                            ) {
-                                Text(stringResource(R.string.btn_ride_prev))
-                            }
-                            Button(
-                                onClick = { onStepRide(1) },
-                                enabled = rActive && rIdx < rStops.size - 1,
-                                colors = ButtonDefaults.buttonColorsPrimary(),
-                                modifier = Modifier.weight(1f),
-                                insideMargin = PaddingValues(vertical = 8.dp),
-                            ) {
-                                Text(stringResource(R.string.btn_ride_next))
-                            }
-                            Button(
-                                onClick = onStopRide,
-                                enabled = rActive,
-                                modifier = Modifier.weight(1f),
-                                insideMargin = PaddingValues(vertical = 8.dp),
-                            ) {
-                                Text(stringResource(R.string.btn_ride_stop))
                             }
                         }
                         BasicComponent(

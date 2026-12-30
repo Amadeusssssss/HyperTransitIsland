@@ -1418,33 +1418,6 @@ internal object AmapTransitShare {
                 }
                 return "showcase|${AmapTransitShowcase.steps.size}|${step.label}"
             }
-            "ride" -> {
-                val parts = json.split("|")
-                val op = parts.getOrNull(0)
-                val desc = when (op) {
-                    "set" -> AmapTransitRideSim.set(
-                        parts.getOrNull(1).orEmpty(), parts.getOrNull(2).orEmpty(),
-                        parts.getOrNull(3).orEmpty(),
-                    )
-                    "step" -> AmapTransitRideSim.step(parts.getOrNull(1)?.toIntOrNull() ?: 0)
-                    "wait" -> "wait|${parts.getOrNull(1)?.toIntOrNull() ?: 3}"
-                    else -> AmapTransitRideSim.describe()
-                }
-                if (op == "set" || op == "step" || op == "wait") {
-                    worker.post {
-                        worker.removeCallbacks(dismiss)
-                        worker.removeCallbacks(tick)
-                        worker.removeCallbacks(countdownTick)
-                        lastSent = null
-                        lastStatus = ""
-                        val synthetic = if (op == "wait") {
-                            AmapTransitRideSim.waitingEntity(parts.getOrNull(1)?.toIntOrNull() ?: 3)
-                        } else AmapTransitRideSim.entity()
-                        synthetic?.let { (e, s) -> tell(e, s) }
-                    }
-                }
-                return desc
-            }
             "end" -> worker.post { dismissAll("probe") }
             "fast" -> worker.post { milestones.scale = 0.1 }
             "slow" -> worker.post { milestones.scale = 1.0 }
