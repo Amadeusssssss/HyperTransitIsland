@@ -17,6 +17,7 @@ import android.view.View
 import android.widget.RemoteViews
 import io.github.amadeusssssss.hypertransit.BuildConfig
 import io.github.amadeusssssss.hypertransit.R
+import io.github.amadeusssssss.hypertransit.TransitContract
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.PI
@@ -53,6 +54,11 @@ internal object AmapTransitFocus {
     private const val DANGER_DARK = 0xffff6b6b.toInt()
     private const val DANGER_LIGHT = 0xffd93025.toInt()
 
+    /** Bus ride-code button: show from this many minutes before the nearest bus reaches the stop. */
+    internal const val BUS_RIDE_CODE_ARRIVAL_MIN = 4
+    /** Bus ride-code button: hide after this many stops past boarding (after the line's 2nd stop). */
+    internal const val BUS_RIDE_CODE_RIDE_STOPS = 1
+
     /** Whether waiting collapsed capsules show condensed countdown («7分钟») or split direction. */
     @Volatile var waitCountdownInPill: Boolean = true
 
@@ -72,6 +78,16 @@ internal object AmapTransitFocus {
     enum class BadgeKind { LINE, WALK, BIKE, TAXI, TURN, EXIT, FLAG, ALERT }
 
     enum class PillIconKind { NONE, CHIP, WALK, BIKE, TAXI, METRO, BUS, TURN, EXIT, FLAG, ALERT }
+
+    /** Which app the 40dp QR ride-code button opens: Alipay (blue) or WeChat (green). */
+    enum class RideCodeApp {
+        ALIPAY, WECHAT;
+
+        companion object {
+            fun of(value: String?): RideCodeApp =
+                if (value == TransitContract.RIDE_CODE_WECHAT) WECHAT else ALIPAY
+        }
+    }
 
     data class PillSpec(val text: String, val color: Int, val isBus: Boolean = false)
 
@@ -149,6 +165,10 @@ internal object AmapTransitFocus {
         val footerPill: PillSpec? = null,
         val footerDir: String = "",
         val footerCountdown: Countdown? = null,
+
+        // Raw line identity for the landmark card's bottom route capsule (e.g. 5号线 / 宋家庄)
+        val lineName: String = "",
+        val lineDirection: String = "",
     ) {
         val pillLeftWalker: Boolean get() = pillIconKind == PillIconKind.WALK || pillIconKind == PillIconKind.BIKE || pillIconKind == PillIconKind.TAXI
         val iconWalker: Boolean get() = badgeKind == BadgeKind.WALK || badgeKind == BadgeKind.BIKE || badgeKind == BadgeKind.TAXI
@@ -199,7 +219,7 @@ internal object AmapTransitFocus {
                 contentIcon, contentPre, contentPill, contentPost, contentWarn, contentDanger,
                 subIcon1, subText1, subWarn1, subIcon2, subText2,
                 actionButton, quantizedTrack,
-                footerPill, footerDir, footerCountdown,
+                footerPill, footerDir, footerCountdown, lineName, lineDirection,
             ).joinToString("|")
         }
     }
@@ -270,7 +290,7 @@ internal object AmapTransitFocus {
         return "$s($p)"
     }
 
-    /** Compact station+port for narrow capsules: 「南门」+「C2口」->「南门·C2」, 「青松站」+「北口」->「青松站·北口」. */
+    /** Compact station+port for narrow capsules: 「南门」+「C2口」->「南门·C2」, 「天安门东」+「A2西北口」->「天安门东·A2」, 「青松站」+「北口」->「青松站·北口」. */
     fun stationWithPortCompact(station: String, port: String): String {
         val s = station.trim()
         val rawPort = port.trim().trim('(', ')', '（', '）')
@@ -278,19 +298,23 @@ internal object AmapTransitFocus {
         if (rawPort.isEmpty()) return s
         val bareStation = s.replace(Regex("[（(]${Regex.escape(rawPort)}[）)]$"), "").trim()
         if (bareStation.contains(rawPort)) return bareStation
-        val compactPort = if (Regex("^[A-Za-z][A-Za-z0-9]*口$").matches(rawPort)) {
-            rawPort.dropLast(1)
-        } else {
-            rawPort
-        }
+        // 字母+数字编号口可省掉「口」字与方向词（「C2口」「A2西北口」->「C2」「A2」）；「北口」「1号口」保持原样
+        val compactPort = Regex("^([A-Za-z][A-Za-z0-9]*)(?:[东西南北]{1,2})?口$")
+            .matchEntire(rawPort)?.groupValues?.get(1) ?: rawPort
         return "$bareStation·$compactPort"
     }
 
-    /** Rejects misparsed direction strings such as 「西湖方向」 when extracting station exit. */
+    /**
+     * Rejects misparsed direction strings such as 「西湖方向」 and shortens letter+number exits
+     * with a direction suffix to the plain 「A几口」 form (「A2西北口」->「A2口」), so the expanded
+     * card, alighting line and landmark chip all show the same concise exit as the normal card.
+     * Pure direction / numbered exits (「东北口」「1号口」) are kept as-is.
+     */
     fun cleanExit(raw: String): String {
         val s = raw.trim().trim('(', ')', '（', '）').trim()
         if (s.isEmpty() || s.endsWith("方向")) return ""
-        return s
+        return Regex("^([A-Za-z][A-Za-z0-9]*)(?:[东西南北]{1,2})?口$")
+            .matchEntire(s)?.let { it.groupValues[1] + "口" } ?: s
     }
 
     /** Extracts 「00:52到达」 from remainMessage or computes from pathRemainTime seconds. */
@@ -359,8 +383,23 @@ internal object AmapTransitFocus {
         return if (compact) s.replace("分钟/趟", "分/趟") else s
     }
 
+    /** Minutes to a bus arrival from a text like 「4分钟」; 「即将」 is 0, status text is null. */
+    private fun altMinutes(text: String): Int? {
+        if (text.contains("停运") || text.contains("趟")) return null
+        if (text.contains("即将")) return 0
+        return Regex("(\\d+)\\s*分钟").find(text)?.groupValues?.get(1)?.toIntOrNull()
+    }
+
     /** Builds countdown metadata for a waiting or upcoming riding leg (never prepends 「预计」). */
     fun countdownFor(leg: AmapTransitCard.Leg, compact: Boolean = false): Countdown {
+        // 公交多条可乘线路：默认时间取所有线路里最早到的一班，而不是高德默认排序第一的线路。
+        if (AmapTransitCard.bus(leg.type) && leg.alternatives.isNotEmpty()) {
+            val nearest = leg.alternatives
+                .map { countdownForAlt(it) }
+                .filter { it.nonEmpty && !it.warn1 && altMinutes(it.text1) != null }
+                .minByOrNull { altMinutes(it.text1) ?: Int.MAX_VALUE }
+            if (nearest != null) return nearest
+        }
         val isBus = AmapTransitCard.bus(leg.type)
         val firstRt = leg.realtime.firstOrNull()
         val rtMain = firstRt?.mainTitle?.trim().orEmpty()
@@ -706,7 +745,10 @@ internal object AmapTransitFocus {
         val cur = trip.current ?: return Model(title = card.primary)
         val isBus = AmapTransitCard.bus(cur.type)
         val color = lineColor(cur)
-        val alts = if (isBus) cur.alternatives else emptyList()
+        // 默认时间用最低（最近到站）的线路，footer 用次近的一条，不依赖高德默认排序
+        val alts = if (isBus) cur.alternatives.sortedBy {
+            altMinutes(countdownForAlt(it).text1) ?: Int.MAX_VALUE
+        } else emptyList()
         val primaryAlt = alts.firstOrNull()
         val activeLineName = primaryAlt?.lineName?.trim().orEmpty().ifEmpty { cur.lineName }
         val chip = shortLineChip(activeLineName, isBus)
@@ -754,6 +796,8 @@ internal object AmapTransitFocus {
             footerPill = footerPill,
             footerDir = footerDir,
             footerCountdown = footerCd,
+            lineName = activeLineName.trim(),
+            lineDirection = dirRaw.trim(),
         )
     }
 
@@ -813,6 +857,8 @@ internal object AmapTransitFocus {
                     contentPost = nextBoard,
                     subText1 = openDir,
                     track = track,
+                    lineName = cur.lineName.trim(),
+                    lineDirection = cur.lineDirection.trim(),
                 )
             } else {
                 Model(
@@ -833,15 +879,20 @@ internal object AmapTransitFocus {
                     contentPost = formatDirection(next.lineDirection),
                     subText1 = openDir,
                     track = track,
+                    lineName = cur.lineName.trim(),
+                    lineDirection = cur.lineDirection.trim(),
                 )
             }
         }
 
         val totalStops = cur.via.size + 1
-        val clearlyEarly = totalStops >= 3 && trip.legPercent in 0.0..0.30
+        val clearlyEarly = card.status != AmapTransitCard.ARRIVE_COMMON_STATION &&
+            totalStops >= 3 && trip.legPercent in 0.0..0.30
 
-        // Case B: 1 stop left before final alighting (NEXT_DESTINATION or remain == 1 with no next ride)
-        if (!clearlyEarly && (remain == 1 || card.status == AmapTransitCard.NEXT_DESTINATION) && next == null) {
+        // Case B: 1 stop left before final alighting (NEXT_DESTINATION or remain == 1 with no next ride).
+        // ARRIVE_COMMON_STATION means the train is at a station, so never label it 「即将下车」.
+        if (!clearlyEarly && card.status != AmapTransitCard.ARRIVE_COMMON_STATION &&
+            (remain == 1 || card.status == AmapTransitCard.NEXT_DESTINATION) && next == null) {
             val off = cur.offName.trim().ifEmpty { stopName }
             val exit = cleanExit(trip.exitName)
             val openDir = cur.openDirection.trim()
@@ -873,6 +924,8 @@ internal object AmapTransitFocus {
                 subText1 = portWarn,
                 subWarn1 = portWarn.isNotEmpty(),
                 track = track,
+                lineName = cur.lineName.trim(),
+                lineDirection = cur.lineDirection.trim(),
             )
         }
 
@@ -910,6 +963,8 @@ internal object AmapTransitFocus {
             contentPre = contentPre,
             contentPill = contentPill,
             track = track,
+            lineName = cur.lineName.trim(),
+            lineDirection = cur.lineDirection.trim(),
         )
     }
 
@@ -969,6 +1024,8 @@ internal object AmapTransitFocus {
                 subText1 = subWalk,
                 actionButton = "步行导航",
                 track = track,
+                lineName = target.lineName.trim(),
+                lineDirection = target.lineDirection.trim(),
             )
         } else {
             val stop = cur.offName.trim().ifEmpty { card.primary }
@@ -991,6 +1048,8 @@ internal object AmapTransitFocus {
                 contentPre = dir,
                 subText1 = subWalk,
                 track = track,
+                lineName = target.lineName.trim(),
+                lineDirection = target.lineDirection.trim(),
             )
         }
     }
@@ -1026,6 +1085,8 @@ internal object AmapTransitFocus {
                 contentPre = "步行至 $dest",
                 subText1 = formatWalk(endLen, endDur),
                 actionButton = "步行导航",
+                lineName = cur.lineName.trim(),
+                lineDirection = cur.lineDirection.trim(),
             )
         } else {
             Model(
@@ -1039,6 +1100,8 @@ internal object AmapTransitFocus {
                 title = expandedTitle,
                 eta = "",
                 contentPre = if (openDir.isNotEmpty()) openDir else "请准备下车",
+                lineName = cur.lineName.trim(),
+                lineDirection = cur.lineDirection.trim(),
             )
         }
     }
@@ -1139,15 +1202,170 @@ internal object AmapTransitFocus {
 
     // ------------------------------------------------------------------ RemoteViews rendering
 
+    /** Trims a station name for terminal comparison (高德 sometimes suffixes 「站」). */
+    internal fun normStation(s: String): String = s.trim()
+        .replace(Regex("[（(][^（）()]*[）)]$"), "")
+        .trim()
+        .trimEnd('站')
+        .trim()
+
+    /**
+     * Boarding and alighting stations of the trip's first and last metro legs. Null when the
+     * navigation has no metro leg.
+     */
+    internal fun metroTerminals(trip: AmapTransitCard.Trip?): Pair<String, String>? {
+        val legs = trip?.navi?.filter { AmapTransitCard.subway(it.type) }.orEmpty()
+        val first = legs.firstOrNull()?.onName?.trim().orEmpty()
+        val last = legs.lastOrNull()?.offName?.trim().orEmpty()
+        return if (first.isNotEmpty() && last.isNotEmpty()) first to last else null
+    }
+
+    /**
+     * Whether the Alipay ride-code button (same 40dp blue QR button on both the normal and the
+     * landmark cards) should appear on the right of the super-island card: metro first/last station,
+     * or bus boarding/downleg window.
+     */
+    internal fun rideCodeVisible(
+        trip: AmapTransitCard.Trip?,
+        c: AmapTransitCard.Card,
+        model: Model,
+    ): Boolean {
+        // 终点站终卡「已到达」：开启乘车码时保留出站/下车码按钮，直到用户跳转乘车码后才结束行程。
+        if (c.status == AmapTransitCard.ARRIVE_FINAL_DESTINATION ||
+            c.kind == AmapTransitCard.Card.KIND_FINAL) {
+            return trip?.navi?.any { AmapTransitCard.busOrSubway(it.type) } == true
+        }
+        return metroRideCodeVisible(trip, c, model) || busRideCodeVisible(trip, c, model)
+    }
+
+    /**
+     * Metro: only at the navigation's first metro station and its last metro station, hidden on
+     * every intermediate station so the original card returns.
+     */
+    private fun metroRideCodeVisible(
+        trip: AmapTransitCard.Trip?,
+        c: AmapTransitCard.Card,
+        model: Model,
+    ): Boolean {
+        val legs = trip?.navi?.filter { AmapTransitCard.subway(it.type) }.orEmpty()
+        if (legs.isEmpty()) return false
+        val t = trip ?: return false
+        // 首站以地铁段自身的 onName 为准：originStation 是规划起点 POI，可能带出口后缀
+        // （如「常营(E东南口)」）或干脆是附近小区/商场名，拿它比对站名会漏掉首站候车。
+        val firstOn = normStation(legs.first().onName.ifEmpty { t.originStation })
+        val lastOff = normStation(t.destStation.ifEmpty { legs.last().offName })
+        // 步行接近整条导航的第一个地铁站时提前挂出乘车码，与公交换乘步行阶段一致。
+        if (c.kind == AmapTransitCard.Card.KIND_WALK) {
+            val idx = t.currentIndex()
+            val next = if (idx >= 0) nextTransitLeg(t, idx) else null
+            if (next == null || !AmapTransitCard.subway(next.type)) return false
+            if (firstOn.isEmpty() || normStation(next.onName) != firstOn) return false
+            val rawLen = if (t.groupRemainDist > 0) t.groupRemainDist
+                else (t.current?.walkLength?.trim()?.toDoubleOrNull()?.roundToInt() ?: 0)
+            val dur = if (t.groupRemainTime > 0) t.groupRemainTime
+                else (t.current?.walkDuration?.trim()?.toDoubleOrNull()?.roundToInt() ?: 0)
+            return (rawLen in 1..400) || (dur in 1..(BUS_RIDE_CODE_ARRIVAL_MIN * 60)) ||
+                (rawLen <= 0 && dur <= 0)
+        }
+        val cur = t.current ?: return false
+        if (!AmapTransitCard.subway(cur.type)) return false
+        val stop = normStation(model.title.ifEmpty { c.rightWhite })
+        val remain = cur.remain ?: (cur.via.size + 1)
+        val total = cur.via.size + 1
+        // 首站：仍在整条导航的第一个地铁站。高德在到达起始站附近 / 首站候车 / 刚上车时
+        // onName 即首站，且 remain 尚未减少；驶离首站后 remain < total，按钮立即消失。
+        val atFirst = firstOn.isNotEmpty() && normStation(cur.onName) == firstOn &&
+            (remain >= total || (t.legPercent ?: -1.0) in 0.0..0.05 ||
+                c.kind == AmapTransitCard.Card.KIND_WAITING ||
+                c.status == AmapTransitCard.WAITING ||
+                c.status == AmapTransitCard.ARRIVE_ORIGIN_NEARBY)
+        // 终点站：必须真正「即将下车 / 到站」，「下一站是终点」仍属中间站，不提前显示。
+        val atDestination = c.status == AmapTransitCard.NEXT_DESTINATION ||
+            c.status == AmapTransitCard.ARRIVE_LINE_DESTINATION ||
+            c.status == AmapTransitCard.ARRIVE_FINAL_DESTINATION
+        val atLast = lastOff.isNotEmpty() &&
+            (stop == lastOff || normStation(cur.offName) == lastOff) &&
+            (atDestination || c.kind == AmapTransitCard.Card.KIND_ARRIVAL)
+        return atFirst || atLast
+    }
+
+    /**
+     * Minutes until the nearest bus of any usable line reaches the boarding stop, or null when
+     * 高德 gave no arrival time. 高德 lists lines in its default order (e.g. 442 before 583), so
+     * checking only alternatives[0] misses a 1-minute bus and hides the ride-code button.
+     */
+    internal fun busArrivalMinutes(leg: AmapTransitCard.Leg): Int? {
+        val texts = ArrayList<String>()
+        for (alt in leg.alternatives) texts.add(countdownForAlt(alt).text1)
+        texts.add(countdownFor(leg).text1)
+        for (rt in leg.realtime) texts.add(rt.mainTitle.trim())
+        var nearest: Int? = null
+        for (text in texts) {
+            val min = altMinutes(text) ?: continue
+            if (nearest == null || min < nearest!!) nearest = min
+        }
+        return nearest
+    }
+
+    /**
+     * Bus: the 40dp ride-code button appears 4 minutes before the nearest usable bus reaches the
+     * stop (waiting card, or the walk to a transfer bus), stays through the line's 2nd stop
+     * (1 stop past boarding), hides on later intermediate stops, and reappears with one stop left
+     * before alighting (and on arrival), matching the metro button.
+     */
+    internal fun busRideCodeVisible(
+        trip: AmapTransitCard.Trip?,
+        c: AmapTransitCard.Card,
+        model: Model,
+    ): Boolean {
+        val cur = trip?.current ?: return false
+        if (c.kind == AmapTransitCard.Card.KIND_WAITING) {
+            if (!AmapTransitCard.bus(cur.type) || !AmapTransitCard.bus(c.type)) return false
+            val min = busArrivalMinutes(cur) ?: return false
+            return min <= BUS_RIDE_CODE_ARRIVAL_MIN
+        }
+        // 换乘步行阶段：下一段公交 4 分钟内到站就提前挂出乘车码，不等高德切到候车卡
+        if (c.kind == AmapTransitCard.Card.KIND_WALK) {
+            val idx = trip.currentIndex()
+            val next = if (idx >= 0) nextTransitLeg(trip, idx) else null
+            if (next != null && AmapTransitCard.bus(next.type)) {
+                val min = busArrivalMinutes(next) ?: return false
+                return min <= BUS_RIDE_CODE_ARRIVAL_MIN
+            }
+            return false
+        }
+        if (!AmapTransitCard.bus(cur.type) || !AmapTransitCard.bus(c.type)) return false
+        val total = cur.via.size + 1
+        val remain = cur.remain ?: total
+        val early = c.status != AmapTransitCard.ARRIVE_COMMON_STATION &&
+            total >= 3 && (trip.legPercent ?: -1.0) in 0.0..0.30
+        val stopsPassed = if (early) 0 else total - remain
+        if (stopsPassed <= BUS_RIDE_CODE_RIDE_STOPS) return true
+        val atAlight = c.status == AmapTransitCard.NEXT_DESTINATION ||
+            c.status == AmapTransitCard.ARRIVE_LINE_DESTINATION ||
+            c.status == AmapTransitCard.ARRIVE_FINAL_DESTINATION ||
+            c.kind == AmapTransitCard.Card.KIND_ARRIVAL
+        return remain == 1 || (atAlight && (remain <= 1 || c.kind == AmapTransitCard.Card.KIND_ARRIVAL))
+    }
+
     fun buildCards(
         model: Model,
         openTap: PendingIntent,
         walkTap: PendingIntent?,
         nativeTurnIcon: Icon? = null,
+        rideTap: PendingIntent? = null,
+        showRideCode: Boolean = false,
+        rideCodeApp: RideCodeApp = RideCodeApp.ALIPAY,
     ): Pair<RemoteViews, RemoteViews> {
         val d = Resources.getSystem().displayMetrics.density
-        return buildCard(model, openTap, walkTap, dark = false, d = d, nativeTurnIcon = nativeTurnIcon) to
-            buildCard(model, openTap, walkTap, dark = true, d = d, nativeTurnIcon = nativeTurnIcon)
+        // A normal card during the same visit must not reset the build-up clock: GPS jitter or
+        // a brief status change would otherwise make the landmark animation play again.
+        return buildCard(model, openTap, walkTap, dark = false, d = d,
+            nativeTurnIcon = nativeTurnIcon, showRideCode = showRideCode, rideTap = rideTap,
+            rideCodeApp = rideCodeApp) to
+            buildCard(model, openTap, walkTap, dark = true, d = d,
+                nativeTurnIcon = nativeTurnIcon, showRideCode = showRideCode, rideTap = rideTap,
+                rideCodeApp = rideCodeApp)
     }
 
     /**
@@ -1179,7 +1397,10 @@ internal object AmapTransitFocus {
         dark: Boolean,
         d: Float,
         nativeTurnIcon: Icon? = null,
+        showRideCode: Boolean = false,
+        rideTap: PendingIntent? = null,
         target: CardTarget = CardTarget.FRONT,
+        rideCodeApp: RideCodeApp = RideCodeApp.ALIPAY,
     ): RemoteViews {
         val layout = when {
             target == CardTarget.FRONT -> R.layout.mc_transit_focus
@@ -1283,9 +1504,16 @@ internal object AmapTransitFocus {
             }
         }
 
-        // 5. Optional 36dp walk-navi CTA button (foreground card only)
+        // 5. Optional 36dp walk-navi CTA button / 40dp ride-code button (foreground card only)
         if (target == CardTarget.FRONT) {
-            if (m.actionButton.isNotEmpty() && walkTap != null) {
+            if (showRideCode && rideTap != null) {
+                rv.setViewVisibility(R.id.mc_tf_alipay, View.VISIBLE)
+                rv.setImageViewIcon(R.id.mc_tf_alipay, Icon.createWithBitmap(cachedRideCodeButton(d, rideCodeApp)))
+                rv.setOnClickPendingIntent(R.id.mc_tf_alipay, rideTap)
+            } else {
+                rv.setViewVisibility(R.id.mc_tf_alipay, View.GONE)
+            }
+            if (m.actionButton.isNotEmpty() && walkTap != null && !(showRideCode && rideTap != null)) {
                 rv.setViewVisibility(R.id.mc_tf_action, View.VISIBLE)
                 rv.setImageViewIcon(R.id.mc_tf_action, Icon.createWithBitmap(cachedActionButton(m.actionButton, dark, d)))
                 rv.setOnClickPendingIntent(R.id.mc_tf_action, walkTap)
@@ -1373,6 +1601,8 @@ internal object AmapTransitFocus {
         }
     }
 
+    // ------------------------------------------------------------------ landmark card (OPPO-style)
+
     private fun bindGlyph(rv: RemoteViews, id: Int, glyph: Glyph, color: Int, d: Float) {
         if (glyph == Glyph.NONE) {
             rv.setViewVisibility(id, View.GONE)
@@ -1383,6 +1613,52 @@ internal object AmapTransitFocus {
     }
 
     // ------------------------------------------------------------------ capsule & badge bitmaps
+
+    /** 40dp round button with a white QR glyph (乘车码): Alipay blue or WeChat green. */
+    private fun cachedRideCodeButton(d: Float, app: RideCodeApp = RideCodeApp.ALIPAY): Bitmap {
+        val key = "ridecode|${app.name.lowercase(Locale.ROOT)}"
+        return cached(key) {
+            val sz = (40f * d).roundToInt().coerceAtLeast(40)
+            val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            val brand = if (app == RideCodeApp.WECHAT) 0xff07c160.toInt() else 0xff1677ff.toInt()
+            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = brand
+                style = Paint.Style.FILL
+            }
+            c.drawCircle(sz / 2f, sz / 2f, sz / 2f, bg)
+
+            val white = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xffffffff.toInt()
+                style = Paint.Style.FILL
+            }
+            val g = sz * 0.56f          // 11x11 module glyph, ~22dp
+            val ox = (sz - g) / 2f
+            val oy = (sz - g) / 2f
+            val u = g / 11f
+            fun cell(x: Float, y: Float, w: Float = 1f, h: Float = 1f) {
+                c.drawRoundRect(RectF(ox + x * u, oy + y * u, ox + (x + w) * u, oy + (y + h) * u), u * .22f, u * .22f, white)
+            }
+            // Three finder squares: 4x4 ring + 1.6x1.6 core
+            fun finder(x: Float, y: Float) {
+                val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0xffffffff.toInt()
+                    style = Paint.Style.STROKE
+                    strokeWidth = u * 0.95f
+                }
+                c.drawRoundRect(RectF(ox + (x + .475f) * u, oy + (y + .475f) * u, ox + (x + 3.525f) * u, oy + (y + 3.525f) * u), u * .5f, u * .5f, ring)
+                cell(x + 1.2f, y + 1.2f, 1.6f, 1.6f)
+            }
+            finder(0f, 0f); finder(7f, 0f); finder(0f, 7f)
+            // Data modules, bottom-right
+            cell(5f, 0f); cell(5f, 2f)
+            cell(7f, 4f); cell(9f, 4f); cell(8f, 5.5f, 2f, 1f)
+            cell(7f, 7f); cell(9f, 7f)
+            cell(4f, 5f); cell(4f, 7f); cell(4.5f, 9f, 1.5f, 1f)
+            cell(7f, 9f); cell(9f, 9f)
+            bmp
+        }
+    }
 
     /** 3-segment G2 continuous corner path (MIUIX / Figma smoothing: cubic + circular arc + cubic). */
     private fun g2Path(w: Float, h: Float, r: Float, s: Float = 0.6f, inset: Float = 0f): Path {
@@ -1807,17 +2083,26 @@ internal object AmapTransitFocus {
     fun cachedWalker(d: Float): Bitmap = cachedCircleIcon(BadgeKind.WALK, BUS_COLOR, 48f, 0, d)
 
     /** 48dp concentric G2 squircle (13dp radius) line badge. Buses use B2-2 (soft white + bottom blue band). */
-    private fun cachedBadge(main: String, sub: String, bg: Int, isBus: Boolean, dark: Boolean, d: Float): Bitmap {
-        val key = "badge4|$main|$sub|$bg|$isBus|$dark"
+    private fun cachedBadge(
+        main: String,
+        sub: String,
+        bg: Int,
+        isBus: Boolean,
+        dark: Boolean,
+        d: Float,
+        sizeDp: Float = 48f,
+    ): Bitmap {
+        val key = "badge5|$main|$sub|$bg|$isBus|$dark|$sizeDp"
         return cached(key) {
-            val sz = (48f * d).roundToInt().coerceAtLeast(48)
+            val k = sizeDp / 48f
+            val sz = (sizeDp * d).roundToInt().coerceAtLeast(16)
             val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
             val c = Canvas(bmp)
-            val r = 13f * d
+            val r = 13f * d * k
             val shape = g2Path(sz.toFloat(), sz.toFloat(), r)
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
             val fullRect = RectF(0f, 0f, sz.toFloat(), sz.toFloat())
-            val bandH = if (isBus) 5.5f * d else 0f
+            val bandH = if (isBus) 5.5f * d * k else 0f
             val textColor: Int
             if (isBus) {
                 c.save()
@@ -1835,15 +2120,15 @@ internal object AmapTransitFocus {
                 val lum = luminance(bg)
                 if (dark && lum < 0.25) {
                     p.style = Paint.Style.STROKE
-                    p.strokeWidth = 1f * d
+                    p.strokeWidth = max(1f, 1f * d * k)
                     p.color = 0x38ffffff
-                    c.drawPath(g2Path(sz.toFloat(), sz.toFloat(), r, inset = 1f * d), p)
+                    c.drawPath(g2Path(sz.toFloat(), sz.toFloat(), r, inset = 1f * d * k), p)
                     p.style = Paint.Style.FILL
                 } else if (!dark && lum > 0.72) {
                     p.style = Paint.Style.STROKE
-                    p.strokeWidth = 1f * d
+                    p.strokeWidth = max(1f, 1f * d * k)
                     p.color = 0x18000000
-                    c.drawPath(g2Path(sz.toFloat(), sz.toFloat(), r, inset = 1f * d), p)
+                    c.drawPath(g2Path(sz.toFloat(), sz.toFloat(), r, inset = 1f * d * k), p)
                     p.style = Paint.Style.FILL
                 }
                 textColor = fgFor(bg)
@@ -1859,19 +2144,19 @@ internal object AmapTransitFocus {
                     main.length == 3 -> 15f
                     else -> 12.5f
                 }
-                p.textSize = mainSp * d
+                p.textSize = mainSp * d * k
                 val b1 = Rect()
                 p.getTextBounds(main, 0, main.length, b1)
                 c.drawText(main, sz / 2f, usableH * 0.40f - b1.exactCenterY(), p)
-                p.textSize = 9.5f * d
+                p.textSize = 9.5f * d * k
                 val b2 = Rect()
                 p.getTextBounds(sub, 0, sub.length, b2)
                 c.drawText(sub, sz / 2f, usableH * 0.78f - b2.exactCenterY(), p)
             } else if (sub.isNotEmpty()) {
-                p.textSize = 18.5f * d
+                p.textSize = 18.5f * d * k
                 val fm1 = p.fontMetrics
                 c.drawText(main, sz / 2f, sz * 0.44f - (fm1.ascent + fm1.descent) / 2f, p)
-                p.textSize = 10f * d
+                p.textSize = 10f * d * k
                 val fm2 = p.fontMetrics
                 c.drawText(sub, sz / 2f, sz * 0.75f - (fm2.ascent + fm2.descent) / 2f, p)
             } else {
@@ -1881,11 +2166,11 @@ internal object AmapTransitFocus {
                     main.length == 3 -> 15.5f
                     else -> 13f
                 }
-                p.textSize = sp * d
+                p.textSize = sp * d * k
                 if (isBus) {
                     val bounds = Rect()
                     p.getTextBounds(main, 0, main.length, bounds)
-                    val centerY = (sz - bandH) / 2f + 0.8f * d
+                    val centerY = (sz - bandH) / 2f + 0.8f * d * k
                     c.drawText(main, sz / 2f, centerY - bounds.exactCenterY(), p)
                 } else {
                     val fm = p.fontMetrics
@@ -2123,7 +2408,21 @@ internal object AmapTransitFocus {
             accStops += seg.stops
         }
 
-        // Transfer junction dots
+        // Current-station dot: advances with travel distance along the active segment.
+        if (!track.atTransfer) {
+            val clampedX = thumbX.coerceIn(padX + 5.5f * d, w - padX - 5.5f * d)
+            p.style = Paint.Style.FILL
+            p.color = Color.WHITE
+            c.drawCircle(clampedX, barMidY, 5.2f * d, p)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 2f * d
+            p.color = if (activeSeg.isBus) BUS_COLOR else activeSeg.color
+            c.drawCircle(clampedX, barMidY, 5.2f * d, p)
+        }
+
+        // Transfer station marker: only drawn when the route actually transfers
+        // (segments.size > 1). Drawn after the current dot so it stays visible even when
+        // the dot reaches the transfer point.
         var cumStops = 0f
         for (i in 0 until placed.size - 1) {
             cumStops += placed[i].seg.stops
@@ -2138,44 +2437,42 @@ internal object AmapTransitFocus {
                 c.drawCircle(tx, barMidY, 4.6f * d, p)
                 p.color = nextColor
                 c.drawCircle(tx, barMidY, 2.2f * d, p)
-            } else if (cumStops <= track.doneStops) {
-                p.style = Paint.Style.FILL
-                p.color = withAlpha(if (dark) Color.WHITE else 0xff1e293b.toInt(), 0.40f)
-                c.drawCircle(tx, barMidY, 2.2f * d, p)
             } else {
-                p.style = Paint.Style.FILL
-                p.color = withAlpha(if (dark) Color.WHITE else 0xff1e293b.toInt(), 0.75f)
-                c.drawCircle(tx, barMidY, 2.5f * d, p)
+                // Passed transfer markers stay dimmed; upcoming ones stay fully opaque.
+                drawTransferMarker(
+                    c, tx, barMidY, 5.2f * d, dark, d,
+                    alpha = if (cumStops <= track.doneStops) 0.45f else 1f,
+                )
             }
         }
 
-        // Clean position indicator dot
-        if (!track.atTransfer) {
-            val clampedX = thumbX.coerceIn(padX + 5.5f * d, w - padX - 5.5f * d)
-            p.style = Paint.Style.FILL
-            p.color = Color.WHITE
-            c.drawCircle(clampedX, barMidY, 5.2f * d, p)
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = 2f * d
-            p.color = if (activeSeg.isBus) BUS_COLOR else activeSeg.color
-            c.drawCircle(clampedX, barMidY, 5.2f * d, p)
-        }
+        // Destination marker: always shown at the end of the final segment.
+        val endX = placed.last().left + placed.last().width
+        drawEndFlag(c, endX, barMidY, 5.8f * d, dark, d)
 
         return bmp
     }
 
-    private fun drawTransferMarker(c: Canvas, cx: Float, cy: Float, r: Float, dark: Boolean, d: Float) {
+    private fun drawTransferMarker(
+        c: Canvas,
+        cx: Float,
+        cy: Float,
+        r: Float,
+        dark: Boolean,
+        d: Float,
+        alpha: Float = 1f,
+    ) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.color = if (dark) Color.WHITE else 0xff1e293b.toInt()
+        p.color = withAlpha(if (dark) Color.WHITE else 0xff1e293b.toInt(), alpha)
         c.drawCircle(cx, cy, r, p)
         p.style = Paint.Style.STROKE
         p.strokeWidth = 1.6f * d
-        p.color = if (dark) 0xff14161b.toInt() else Color.WHITE
+        p.color = withAlpha(if (dark) 0xff14161b.toInt() else Color.WHITE, alpha)
         c.drawCircle(cx, cy, r, p)
         p.strokeWidth = 1.3f * d
         p.strokeCap = Paint.Cap.ROUND
         p.strokeJoin = Paint.Join.ROUND
-        p.color = if (dark) 0xff14161b.toInt() else Color.WHITE
+        p.color = withAlpha(if (dark) 0xff14161b.toInt() else Color.WHITE, alpha)
         val u = r / 8.5f
         c.drawPath(Path().apply {
             moveTo(cx - 3.2f * u, cy - 1.6f * u); lineTo(cx + 3.2f * u, cy - 1.6f * u)

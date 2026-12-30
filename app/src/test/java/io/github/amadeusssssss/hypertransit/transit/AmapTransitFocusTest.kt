@@ -56,6 +56,8 @@ class AmapTransitFocusTest {
         assertEquals("青松站·C", AmapTransitFocus.stationWithPortCompact("青松站(C口)", "C口"))
         assertEquals("青松站·北口", AmapTransitFocus.stationWithPortCompact("青松站", "北口"))
         assertEquals("南门·1号口", AmapTransitFocus.stationWithPortCompact("南门", "1号口"))
+        assertEquals("天安门东·A2", AmapTransitFocus.stationWithPortCompact("天安门东", "A2西北口"))
+        assertEquals("天安门东·A2", AmapTransitFocus.stationWithPortCompact("天安门东(A2西北口)", "A2西北口"))
         assertEquals("人民公园", AmapTransitFocus.stationWithPortCompact("人民公园", ""))
     }
 
@@ -335,6 +337,12 @@ class AmapTransitFocusTest {
         assertEquals("东北口", AmapTransitEntity.exit(cardWith("市民中心", "(东北口)", "出站")))
         assertEquals("", AmapTransitFocus.cleanExit("西湖方向"))
         assertEquals("D1口", AmapTransitFocus.cleanExit("(D1口)"))
+        // 带方向词的字母+数字出口统一压成「A几口」，纯方向/数字口保持原样
+        assertEquals("A2口", AmapTransitFocus.cleanExit("A2西北口"))
+        assertEquals("A2口", AmapTransitFocus.cleanExit("(A2西北口)"))
+        assertEquals("C口", AmapTransitFocus.cleanExit("C东南口"))
+        assertEquals("东北口", AmapTransitFocus.cleanExit("东北口"))
+        assertEquals("1号口", AmapTransitFocus.cleanExit("1号口"))
     }
 
     @Test
@@ -795,6 +803,43 @@ class AmapTransitFocusTest {
     }
 
     @Test
+    fun busPredictionCaptionPrefersTimeFromSubTitle() {
+        // 首站候车时高德把「根据车辆大数据预测」放在 main_title，真正时间在 sub_title。
+        val predicted = org.json.JSONObject("""{
+            "line":"440100014051","sub_status":"300",
+            "trip":[{"arrival":"0","station_left":"","new_doc":{
+                "main_title":"根据车辆大数据预测","sub_title":"7分钟后发车"}}],
+            "busStatusExtends":[{"main_title":"根据车辆大数据预测","sub_title":"7分钟后发车"}]
+        }""")
+        val parsed = AmapTransitShare.parseBusRealtime(predicted, "583路", "翠福园小区方向")
+        assertEquals("7分钟后发车", parsed?.optString("mainTitle"))
+
+        // 只有 busStatusExtends 时同样取到时间，而不是说明文案。
+        val statusOnly = org.json.JSONObject("""{
+            "line":"440100014051",
+            "busStatusExtends":[{"main_title":"根据车辆大数据预测","sub_title":"7分钟后发车"}]
+        }""")
+        assertEquals("7分钟后发车",
+            AmapTransitShare.parseBusRealtime(statusOnly, "583路", "翠福园小区方向")?.optString("mainTitle"))
+
+        // 状态文案「等待首站发车」也带「发车」二字，但不能压过 sub_title 里的真实时间。
+        val waitingWithTime = org.json.JSONObject("""{
+            "line":"440100014051",
+            "trip":[{"arrival":"0","station_left":"","grade_words":"7分钟",
+                "new_doc":{"main_title":"等待首站发车","sub_title":"7分钟后发车"}}]
+        }""")
+        assertEquals("7分钟后发车",
+            AmapTransitShare.parseBusRealtime(waitingWithTime, "583路", "翠福园小区方向")?.optString("mainTitle"))
+
+        val statusWaiting = org.json.JSONObject("""{
+            "line":"440100014051","sub_text":"3分钟",
+            "busStatusExtends":[{"main_title":"等待首站发车"}]
+        }""")
+        assertEquals("3分钟",
+            AmapTransitShare.parseBusRealtime(statusWaiting, "583路", "翠福园小区方向")?.optString("mainTitle"))
+    }
+
+    @Test
     fun taxiConnectingLegUsesTaxiBadgeAndDoesNotPolluteTrack() {
         assertEquals(8_000L, AmapTransitMilestones.DWELL_MS)
 
@@ -859,5 +904,471 @@ class AmapTransitFocusTest {
         assertEquals("花都广场C口", taxiModel.pillRightText)
         assertEquals("", taxiModel.actionButton)
         assertEquals("打车至" to "花都广场C口", AmapTransitFocus.lockscreenText(taxiModel, taxiCardParsed.kind))
+    }
+
+    // ------------------------------------------------------------------ bus ride-code button
+
+    private fun busTrip(
+        kind: String,
+        status: String,
+        remain: Int,
+        viaCount: Int = 5,
+        minutes: String = "",
+        waitSec: String = "",
+        altMinutes: String = "",
+        legPercent: Double = -1.0,
+    ): Pair<AmapTransitCard.Trip, AmapTransitCard.Card> {
+        val cur = leg(AmapTransitCard.BUS) {
+            lineName = "886路"
+            lineDirection = "花城方向"
+            onName = "体育西路"
+            offName = "花城大道"
+            this.remain = remain
+            busWaitTime = waitSec
+            repeat(viaCount) { via.add(AmapTransitCard.Station("站$it")) }
+            if (minutes.isNotEmpty()) {
+                realtime.add(AmapTransitCard.Realtime().apply { mainTitle = minutes })
+            }
+            if (altMinutes.isNotEmpty()) {
+                alternatives.add(AmapTransitCard.AltLine().apply {
+                    lineName = "886路"
+                    lineDirection = "花城方向"
+                    realtimeMain = altMinutes
+                })
+            }
+            current = true
+        }
+        val trip = AmapTransitCard.Trip().apply {
+            this.status = status
+            originStation = "体育西路"
+            destStation = "花城大道"
+            navi.add(cur)
+            this.current = cur
+            this.legPercent = legPercent
+        }
+        val card = AmapTransitCard.Card().apply {
+            this.kind = kind
+            this.status = status
+            this.type = AmapTransitCard.BUS
+            rightWhite = "花城大道"
+        }
+        return trip to card
+    }
+
+    private fun busCodeVisible(
+        kind: String,
+        status: String,
+        remain: Int,
+        viaCount: Int = 5,
+        minutes: String = "",
+        waitSec: String = "",
+        altMinutes: String = "",
+        legPercent: Double = -1.0,
+    ): Boolean {
+        val (trip, card) = busTrip(kind, status, remain, viaCount, minutes, waitSec, altMinutes, legPercent)
+        return AmapTransitFocus.rideCodeVisible(trip, card, AmapTransitFocus.Model(title = "花城大道"))
+    }
+
+    @Test
+    fun busRideCodeAppearsFourMinutesBeforeArrivalAndHidesAfterSecondStop() {
+        val waiting = AmapTransitCard.Card.KIND_WAITING
+        val riding = AmapTransitCard.Card.KIND_RIDING
+        // 候车：到站 5 分钟不弹，4 分钟/3 分钟/2 分钟/即将到站弹；停运或无倒计时不弹
+        assertFalse(busCodeVisible(waiting, AmapTransitCard.WAITING, 6, minutes = "5分钟"))
+        assertTrue(busCodeVisible(waiting, AmapTransitCard.WAITING, 6, minutes = "4分钟"))
+        assertTrue(busCodeVisible(waiting, AmapTransitCard.WAITING, 6, minutes = "3分钟"))
+        assertTrue(busCodeVisible(waiting, AmapTransitCard.WAITING, 6, minutes = "2分钟"))
+        assertTrue(busCodeVisible(waiting, AmapTransitCard.WAITING, 6, minutes = "即将到站"))
+        assertTrue(busCodeVisible(waiting, AmapTransitCard.WAITING, 6, waitSec = "150"))
+        assertTrue(busCodeVisible(waiting, AmapTransitCard.WAITING, 6, altMinutes = "4分钟"))
+        assertFalse(busCodeVisible(waiting, AmapTransitCard.WAITING, 6, minutes = "已停运"))
+        assertFalse(busCodeVisible(waiting, AmapTransitCard.WAITING, 6))
+        assertEquals(4, AmapTransitFocus.busArrivalMinutes(
+            busTrip(waiting, AmapTransitCard.WAITING, 6, minutes = "4分钟").first.current!!))
+        assertEquals(0, AmapTransitFocus.busArrivalMinutes(
+            busTrip(waiting, AmapTransitCard.WAITING, 6, minutes = "即将到站").first.current!!))
+
+        // 乘车：total = via(5) + 1 = 6 站；上车站（过 0 站）+ 线路第 2 站（过 1 站）显示，
+        // 过第 2 站（过 2 站，即线路第 3 站）隐藏
+        assertTrue(busCodeVisible(riding, AmapTransitCard.NEXT_STATION, 6))
+        assertTrue(busCodeVisible(riding, AmapTransitCard.ARRIVE_COMMON_STATION, 5))
+        assertFalse(busCodeVisible(riding, AmapTransitCard.ARRIVE_COMMON_STATION, 4))
+        assertFalse(busCodeVisible(riding, AmapTransitCard.ARRIVE_COMMON_STATION, 3))
+        assertFalse(busCodeVisible(riding, AmapTransitCard.NEXT_STATION, 2))
+
+        // 距下车一站 / 到站：再次显示
+        assertTrue(busCodeVisible(riding, AmapTransitCard.NEXT_DESTINATION, 1))
+        assertTrue(busCodeVisible(riding, AmapTransitCard.NEXT_STATION, 1))
+        assertTrue(busCodeVisible(AmapTransitCard.Card.KIND_ARRIVAL,
+            AmapTransitCard.ARRIVE_LINE_DESTINATION, 0))
+
+        // 刚起步且 legPercent 很小时，remain=1 不当成「距下车一站」，仍按上车站 + 线路第 2 站保持显示
+        assertTrue(busCodeVisible(riding, AmapTransitCard.NEXT_STATION, 1, legPercent = 0.10))
+    }
+
+    @Test
+    fun busRideCodeDoesNotAffectMetroOnlyOrShortBusLeg() {
+        val metro = leg(AmapTransitCard.SUBWAY) {
+            lineName = "5号线"
+            onName = "磁器口"
+            offName = "天坛东门"
+            remain = 1
+            current = true
+        }
+        val metroTrip = AmapTransitCard.Trip().apply {
+            originStation = "磁器口"
+            destStation = "天坛东门"
+            navi.add(metro)
+            this.current = metro
+        }
+        val metroCard = AmapTransitCard.Card().apply {
+            kind = AmapTransitCard.Card.KIND_RIDING
+            status = AmapTransitCard.NEXT_DESTINATION
+            type = AmapTransitCard.SUBWAY
+        }
+        assertFalse(AmapTransitFocus.busRideCodeVisible(
+            metroTrip, metroCard, AmapTransitFocus.Model(title = "天坛东门")))
+        assertTrue(AmapTransitFocus.rideCodeVisible(
+            metroTrip, metroCard, AmapTransitFocus.Model(title = "天坛东门")))
+
+        // 两站短线：上车站 + 下车站，乘车/到站全程显示
+        assertTrue(busCodeVisible(AmapTransitCard.Card.KIND_RIDING, AmapTransitCard.NEXT_STATION, 2, viaCount = 1))
+        assertTrue(busCodeVisible(AmapTransitCard.Card.KIND_RIDING, AmapTransitCard.NEXT_DESTINATION, 1, viaCount = 1))
+    }
+
+    @Test
+    fun busRideCodeUsesNearestOfAllAlternativeLines() {
+        // 高德默认排序第一是 442 路（8 分钟），但同一站 583 路 1 分钟即到：应取最近的一辆。
+        val cur = leg(AmapTransitCard.BUS) {
+            lineName = "442路"
+            onName = "西马庄"
+            offName = "北京物资学院南站"
+            remain = 6
+            realtime.add(AmapTransitCard.Realtime().apply { mainTitle = "8分钟" })
+            alternatives.add(AmapTransitCard.AltLine().apply {
+                lineName = "442路"
+                realtimeMain = "8分钟"
+            })
+            alternatives.add(AmapTransitCard.AltLine().apply {
+                lineName = "583路"
+                realtimeMain = "1分钟"
+                realtimeOrder = "1站"
+            })
+            current = true
+        }
+        val trip = AmapTransitCard.Trip().apply {
+            status = AmapTransitCard.WAITING
+            navi.add(cur)
+            this.current = cur
+        }
+        val card = AmapTransitCard.Card().apply {
+            kind = AmapTransitCard.Card.KIND_WAITING
+            status = AmapTransitCard.WAITING
+            type = AmapTransitCard.BUS
+        }
+        assertEquals(1, AmapTransitFocus.busArrivalMinutes(cur))
+        assertTrue(AmapTransitFocus.rideCodeVisible(trip, card, AmapTransitFocus.Model(title = "西马庄")))
+    }
+
+    @Test
+    fun parseBusRealtimePicksNearestTripOfLine() {
+        val buses = JSONObject("""{
+            "line":"440100014051",
+            "trip":[
+                {"arrival":"480","station_left":"4","grade_words":"8分钟·4站"},
+                {"arrival":"60","station_left":"1","grade_words":"1分钟·1站"}
+            ]
+        }""")
+        val rt = AmapTransitShare.parseBusRealtime(buses, "583路", "苹果派小区方向")
+        assertEquals("1分钟", rt?.optString("mainTitle"))
+        assertEquals("1站", rt?.optString("orderTiptext"))
+    }
+
+    @Test
+    fun transferWalkKeepsFullLegCountWhileStillInWalk() {
+        // 实时位置还在前面步行段时，即使已经计过数也按整段候车处理（黄渠 12 站线路被高德报成 4 站）。
+        assertEquals(12, AmapTransitMilestones.guardInitialRemain(
+            true, 12, 4, -1, stillWalking = true))
+        // 已真正进入行驶且带巡航 tip 时正常采信。
+        assertEquals(4, AmapTransitMilestones.guardInitialRemain(
+            false, 12, 4, 16, stillWalking = false))
+        // 站名仍是上车站 / 进度接近 0：任何小于整段的站数都不采信。
+        assertEquals(12, AmapTransitMilestones.resolveRemain(
+            bus = true, total = 12, cardCount = 4, liveCount = 4, said = 4, named = 12,
+            pct = 0.0, believed = true, alreadyCounted = true))
+        // 确实已在途中（进度过半、当前站名对应 4 站）则正常显示 4 站。
+        assertEquals(4, AmapTransitMilestones.resolveRemain(
+            bus = true, total = 12, cardCount = 4, liveCount = 4, said = 4, named = 4,
+            pct = 0.70, believed = true, alreadyCounted = true))
+        // 已经开出 2 站（进度 20%，站名暂时缺）：不能被当成仍在起点拉回 12 站。
+        assertEquals(10, AmapTransitMilestones.resolveRemain(
+            bus = true, total = 12, cardCount = 10, liveCount = 10, said = 10, named = -1,
+            pct = 0.20, believed = true, alreadyCounted = true))
+        // 已到站 tip 48（leg done）属于明确佐证，不能被首帧保护拦下。
+        assertEquals(0, AmapTransitMilestones.guardInitialRemain(false, 12, 0, 48))
+        // 2 站短线（587 路物资学院路南口→地铁常营站）在换乘步行期间同样按未出发处理。
+        assertEquals(2, AmapTransitMilestones.guardInitialRemain(true, 2, 1, 8, stillWalking = true))
+        assertTrue(AmapTransitMilestones.isApproachingAfterWalk(
+            afterWalk = true, named = -1, total = 2, tipType = 8))
+        assertTrue(AmapTransitMilestones.isApproachingAfterWalk(
+            afterWalk = true, named = 2, total = 2, tipType = -1))
+        // 给出巡航/到站/结束提示，或站名已推进到下一站，才视为已上车。
+        assertFalse(AmapTransitMilestones.isApproachingAfterWalk(
+            afterWalk = true, named = -1, total = 2, tipType = 16))
+        assertFalse(AmapTransitMilestones.isApproachingAfterWalk(
+            afterWalk = true, named = 1, total = 2, tipType = 8))
+        assertFalse(AmapTransitMilestones.isApproachingAfterWalk(
+            afterWalk = false, named = -1, total = 2, tipType = -1))
+    }
+
+    @Test
+    fun transferWalkDoesNotPretendNearestBusIsAlreadyAtStop() {
+        // 刚切到下一段公交，首帧残留「1站」且无到站 tip：先按整段 8 站处理，等同步。
+        assertEquals(8, AmapTransitMilestones.guardInitialRemain(false, 8, 1, -1))
+        assertEquals(8, AmapTransitMilestones.guardInitialRemain(false, 8, 0, -1))
+        // 换乘步行时高德把下一程公交的车辆剩余站数当乘客站数（12 站线路首帧给 4 站）：
+        // 没有巡航/到站 tip 佐证时同样按整段处理，避免卡片提前显示「4站后」。
+        assertEquals(12, AmapTransitMilestones.guardInitialRemain(false, 12, 4, -1))
+        assertEquals(8, AmapTransitMilestones.guardInitialRemain(false, 8, 5, -1))
+        // 高德明确给到站/即将到站/巡航提示，或已同步过计数，则直接采信。
+        assertEquals(1, AmapTransitMilestones.guardInitialRemain(false, 8, 1, 4))
+        assertEquals(1, AmapTransitMilestones.guardInitialRemain(false, 8, 1, 8))
+        assertEquals(4, AmapTransitMilestones.guardInitialRemain(false, 12, 4, 16))
+        assertEquals(1, AmapTransitMilestones.guardInitialRemain(true, 8, 1, -1))
+        // 两站短线不会误伤。
+        assertEquals(1, AmapTransitMilestones.guardInitialRemain(false, 2, 1, -1))
+    }
+
+    @Test
+    fun waitingCardDefaultTimeUsesLowestOfAlternatives() {
+        // 高德默认顺序第一是 442 路 8 分钟，但 583 路 4 分钟即到：默认时间应显示最低的 4 分钟。
+        val cur = leg(AmapTransitCard.BUS) {
+            lineName = "442路"
+            onName = "西马庄"
+            offName = "北京物资学院南站"
+            remain = 8
+            realtime.add(AmapTransitCard.Realtime().apply { mainTitle = "8分钟" })
+            alternatives.add(AmapTransitCard.AltLine().apply {
+                lineName = "442路"
+                realtimeMain = "8分钟"
+            })
+            alternatives.add(AmapTransitCard.AltLine().apply {
+                lineName = "583路"
+                realtimeMain = "4分钟"
+                realtimeOrder = "1站"
+            })
+            current = true
+        }
+        val trip = AmapTransitCard.Trip().apply {
+            status = AmapTransitCard.WAITING
+            navi.add(cur)
+            this.current = cur
+        }
+        val card = AmapTransitCard.Card().apply {
+            kind = AmapTransitCard.Card.KIND_WAITING
+            status = AmapTransitCard.WAITING
+            type = AmapTransitCard.BUS
+            primary = "西马庄"
+        }
+        assertEquals("4分钟", AmapTransitFocus.countdownFor(cur).text1)
+        val model = AmapTransitFocus.modelOf(trip, card)!!
+        assertEquals("4分钟", model.subText1)
+        assertEquals("583路", model.lineName)
+        assertTrue(AmapTransitFocus.rideCodeVisible(trip, card, model))
+    }
+
+    @Test
+    fun transferWalkShowsRideCodeFourMinutesBeforeNextBus() {
+        val walk = leg(AmapTransitCard.WALK) {
+            onName = "西马庄"
+            offName = "北京物资学院南站"
+            current = true
+        }
+        fun tripWith(nextMinutes: String): AmapTransitCard.Trip {
+            val next = leg(AmapTransitCard.BUS) {
+                lineName = "442路"
+                onName = "北京物资学院南站"
+                offName = "草房"
+                realtime.add(AmapTransitCard.Realtime().apply { mainTitle = "8分钟" })
+                alternatives.add(AmapTransitCard.AltLine().apply {
+                    lineName = "442路"
+                    realtimeMain = "8分钟"
+                })
+                alternatives.add(AmapTransitCard.AltLine().apply {
+                    lineName = "583路"
+                    realtimeMain = nextMinutes
+                })
+            }
+            return AmapTransitCard.Trip().apply {
+                navi.add(walk)
+                navi.add(next)
+                current = walk
+            }
+        }
+        val walkCard = AmapTransitCard.Card().apply {
+            kind = AmapTransitCard.Card.KIND_WALK
+            status = ""
+            type = AmapTransitCard.WALK
+        }
+        val model = AmapTransitFocus.Model(title = "步行至北京物资学院南站")
+        assertTrue(AmapTransitFocus.rideCodeVisible(tripWith("4分钟"), walkCard, model))
+        assertTrue(AmapTransitFocus.rideCodeVisible(tripWith("3分钟"), walkCard, model))
+        assertFalse(AmapTransitFocus.rideCodeVisible(tripWith("5分钟"), walkCard, model))
+        // 步行卡底部下一程公交默认时间也用最低的一条
+        assertEquals("4分钟", AmapTransitFocus.countdownFor(tripWith("4分钟").navi[1]).text1)
+    }
+
+    @Test
+    fun metroFirstStationShowsRideCodeWhenOriginIsPoiNotStationName() {
+        // 截图场景：6号线「常营(E东南口)」往金安桥「即将进站」。
+        // 规划起点 originStation 是起点 POI（带出口或附近商场名），不能拿它和 cur.onName 比对。
+        val leg = leg(AmapTransitCard.SUBWAY) {
+            lineName = "6号线"
+            lineDirection = "金安桥"
+            onName = "常营"
+            offName = "金安桥"
+            inportName = "E东南口"
+            repeat(9) { via.add(AmapTransitCard.Station("站$it")) }
+            remain = 10
+            realtime.add(AmapTransitCard.Realtime().apply { mainTitle = "即将进站" })
+            current = true
+        }
+        fun tripWith(origin: String) = AmapTransitCard.Trip().apply {
+            status = AmapTransitCard.ARRIVE_ORIGIN_NEARBY
+            originStation = origin
+            destStation = "金安桥"
+            navi.add(leg)
+            current = leg
+        }
+        val card = AmapTransitCard.Card().apply {
+            kind = AmapTransitCard.Card.KIND_WAITING
+            status = AmapTransitCard.ARRIVE_ORIGIN_NEARBY
+            type = AmapTransitCard.SUBWAY
+            primary = "常营"
+        }
+        for (origin in listOf("常营(E东南口)", "常营地铁站", "龙湖长楹天街")) {
+            val trip = tripWith(origin)
+            val model = AmapTransitFocus.modelOf(trip, card)!!
+            assertEquals("常营(E东南口)", model.title)
+            assertEquals("即将进站", model.subText1)
+            assertTrue("origin=$origin 首站候车应显示乘车码",
+                AmapTransitFocus.rideCodeVisible(trip, card, model))
+        }
+        // 驶离首站（高德切到乘车卡且 remain 已减少）后隐藏
+        leg.remain = 9
+        val passed = tripWith("龙湖长楹天街").apply {
+            status = AmapTransitCard.NEXT_STATION
+        }
+        val ridingCard = AmapTransitCard.Card().apply {
+            kind = AmapTransitCard.Card.KIND_RIDING
+            status = AmapTransitCard.NEXT_STATION
+            type = AmapTransitCard.SUBWAY
+        }
+        assertFalse(AmapTransitFocus.rideCodeVisible(
+            passed, ridingCard, AmapTransitFocus.modelOf(passed, ridingCard)!!))
+    }
+
+    @Test
+    fun metroWalkToFirstStationShowsRideCodeNearStation() {
+        val walk = leg(AmapTransitCard.WALK) {
+            onName = "龙湖长楹天街"
+            offName = "常营"
+            current = true
+        }
+        val metro = leg(AmapTransitCard.SUBWAY) {
+            lineName = "6号线"
+            onName = "常营"
+            offName = "金安桥"
+            inportName = "E东南口"
+            repeat(9) { via.add(AmapTransitCard.Station("站$it")) }
+            remain = 10
+        }
+        fun tripWith(dist: Int, dur: Int) = AmapTransitCard.Trip().apply {
+            originStation = "龙湖长楹天街"
+            destStation = "金安桥"
+            groupRemainDist = dist
+            groupRemainTime = dur
+            navi.add(walk)
+            navi.add(metro)
+            current = walk
+        }
+        val walkCard = AmapTransitCard.Card().apply {
+            kind = AmapTransitCard.Card.KIND_WALK
+            status = ""
+            type = AmapTransitCard.WALK
+        }
+        val model = AmapTransitFocus.Model(title = "步行至常营(E东南口)")
+        assertTrue(AmapTransitFocus.rideCodeVisible(tripWith(300, 240), walkCard, model))
+        assertFalse(AmapTransitFocus.rideCodeVisible(tripWith(900, 720), walkCard, model))
+        // 换乘去后续地铁站时不提前显示，仅首次进站
+        val midMetro = leg(AmapTransitCard.SUBWAY) {
+            lineName = "10号线"
+            onName = "呼家楼"
+            offName = "金安桥"
+            remain = 8
+        }
+        val transferWalkTrip = AmapTransitCard.Trip().apply {
+            originStation = "龙湖长楹天街"
+            destStation = "金安桥"
+            groupRemainDist = 200
+            navi.add(metro)
+            navi.add(walk)
+            navi.add(midMetro)
+            current = walk
+        }
+        assertFalse(AmapTransitFocus.rideCodeVisible(transferWalkTrip, walkCard, model))
+    }
+
+    @Test
+    fun endCardShowsRideCodeAndHoldsTripForIt() {
+        // 终点站终卡「已到达」：即使终点 POI（市图书馆）不等于地铁终点站（市民中心），
+        // 只要行程含公交/地铁段，开启乘车码时就挂出出站/下车码按钮。
+        val trip = AmapTransitCard.Trip.parse(JSONObject(AmapTransitShowcase.steps[11].entity))
+        val card = AmapTransitCard.of(trip)!!
+        assertEquals(AmapTransitCard.Card.KIND_FINAL, card.kind)
+        val model = AmapTransitFocus.modelOf(trip, card)!!
+        assertTrue(AmapTransitFocus.rideCodeVisible(trip, card, model))
+
+        // 纯步行行程没有乘车码可扫，终卡不挂按钮。
+        val walkOnly = JSONObject()
+            .put("status", AmapTransitCard.ARRIVE_FINAL_DESTINATION)
+            .put("entityId", "walk-only")
+            .put("destStation", "目的地")
+            .put("naviInfo", JSONArray().put(JSONObject()
+                .put("transportType", AmapTransitCard.WALK)
+                .put("isCurrent", true)
+                .put("walkingOrRideLength", "500")
+                .put("walkingOrRideDuration", "420")))
+        val walkTrip = AmapTransitCard.Trip.parse(walkOnly)
+        val walkCard = AmapTransitCard.of(walkTrip)!!
+        assertEquals(AmapTransitCard.Card.KIND_FINAL, walkCard.kind)
+        assertFalse(AmapTransitFocus.rideCodeVisible(
+            walkTrip, walkCard, AmapTransitFocus.modelOf(walkTrip, walkCard)!!))
+
+        // 开关开启 + 有公交/地铁：终卡保留等乘车码，不按 30 秒自动结束；关掉开关或无公交段则不保留。
+        assertTrue(AmapTransitShare.holdFinalForRideCode(rideCodeEnabled = true, hasTransit = true))
+        assertFalse(AmapTransitShare.holdFinalForRideCode(rideCodeEnabled = true, hasTransit = false))
+        assertFalse(AmapTransitShare.holdFinalForRideCode(rideCodeEnabled = false, hasTransit = true))
+    }
+
+    @Test
+    fun arrivalAndEndCardFloatDecisions() {
+        // 换乘站 / 到站：新里程碑弹一次
+        assertTrue(AmapTransitIsland.shouldFloatStatus(
+            AmapTransitCard.ARRIVE_TRANSFER_STATION, "3|riding"))
+        assertTrue(AmapTransitIsland.shouldFloatStatus(
+            AmapTransitCard.ARRIVE_LINE_DESTINATION, "4|riding"))
+        // 高德最后一程常从「即将下车」直接跳到终卡「已到达」→ 弹，提醒下车
+        assertTrue(AmapTransitIsland.shouldFloatStatus(
+            AmapTransitCard.ARRIVE_FINAL_DESTINATION, "4|riding"))
+        // 已经弹过「到站」再切终卡 → 不重复弹
+        assertFalse(AmapTransitIsland.shouldFloatStatus(
+            AmapTransitCard.ARRIVE_FINAL_DESTINATION, "7|arrival"))
+        // 地铁到站弹过后中间插了步行卡，终卡仍不重复弹
+        assertFalse(AmapTransitIsland.shouldFloatStatus(
+            AmapTransitCard.ARRIVE_FINAL_DESTINATION, "|walk", finalFloated = true))
+        // 行驶中 / 即将下车不弹
+        assertFalse(AmapTransitIsland.shouldFloatStatus(AmapTransitCard.NEXT_DESTINATION, "3|riding"))
+        assertFalse(AmapTransitIsland.shouldFloatStatus(AmapTransitCard.NEXT_STATION, "5|riding"))
     }
 }

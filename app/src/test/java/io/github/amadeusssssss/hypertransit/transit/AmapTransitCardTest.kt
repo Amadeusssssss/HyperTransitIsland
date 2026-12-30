@@ -249,6 +249,13 @@ class AmapTransitCardTest {
         assertEquals("D口", c.leftLine)
     }
 
+    @Test fun exitWithDirectionSuffixIsKeptIntact() {
+        // 高德出口可带方向后缀（「A2西北口」），解析时不能被截断
+        val card = lastRideCard("A2西北口")
+        assertEquals("A2西北口", AmapTransitEntity.exit(card))
+        assertTrue(AmapTransitEntity.sentence(card).contains("A2西北口"))
+    }
+
     /** The entity for capsule [current] with [status], as AmapTransitShare builds it. */
     private fun cardFor(card: JSONObject, current: Int, status: String,
                         live: AmapTransitEntity.Live?, walkNavi: JSONObject? = null): AmapTransitCard.Card {

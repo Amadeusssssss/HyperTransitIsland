@@ -27,6 +27,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -117,6 +119,9 @@ class MainActivity : ComponentActivity() {
     private var enabled by mutableStateOf(true)
     private var waitCountdown by mutableStateOf(false)
     private var rearCard by mutableStateOf(false)
+    private var rideCode by mutableStateOf(true)
+    private var rideCodeApp by mutableStateOf(TransitContract.RIDE_CODE_ALIPAY)
+    private var wechatScheme by mutableStateOf("")
     private var takeoverHmc by mutableStateOf(true)
     private var mockLocDebug by mutableStateOf(false)
 
@@ -170,17 +175,23 @@ class MainActivity : ComponentActivity() {
                     val en = prefs.getBoolean(TransitContract.KEY_ENABLED, enabled)
                     val wc = prefs.getBoolean(TransitContract.KEY_WAIT_COUNTDOWN, waitCountdown)
                     val rc = prefs.getBoolean(TransitContract.KEY_REAR_CARD, rearCard)
+                    val rce = prefs.getBoolean(TransitContract.KEY_RIDE_CODE, rideCode)
+                    val rca = prefs.getString(TransitContract.KEY_RIDE_CODE_APP, rideCodeApp) ?: rideCodeApp
                     val th = prefs.getBoolean(TransitContract.KEY_TAKEOVER_HMC, takeoverHmc)
                     val md = prefs.getBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, mockLocDebug)
                     enabled = en
                     waitCountdown = wc
                     rearCard = rc
+                    rideCode = rce
+                    rideCodeApp = rca
                     takeoverHmc = th
                     mockLocDebug = md
                     appPrefs.edit()
                         .putBoolean(TransitContract.KEY_ENABLED, en)
                         .putBoolean(TransitContract.KEY_WAIT_COUNTDOWN, wc)
                         .putBoolean(TransitContract.KEY_REAR_CARD, rc)
+                        .putBoolean(TransitContract.KEY_RIDE_CODE, rce)
+                        .putString(TransitContract.KEY_RIDE_CODE_APP, rca)
                         .putBoolean(TransitContract.KEY_TAKEOVER_HMC, th)
                         .putBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, md)
                         .apply()
@@ -203,6 +214,10 @@ class MainActivity : ComponentActivity() {
         enabled = appPrefs.getBoolean(TransitContract.KEY_ENABLED, true)
         waitCountdown = appPrefs.getBoolean(TransitContract.KEY_WAIT_COUNTDOWN, false)
         rearCard = appPrefs.getBoolean(TransitContract.KEY_REAR_CARD, false)
+        rideCode = appPrefs.getBoolean(TransitContract.KEY_RIDE_CODE, true)
+        rideCodeApp = appPrefs.getString(TransitContract.KEY_RIDE_CODE_APP, TransitContract.RIDE_CODE_ALIPAY)
+            ?: TransitContract.RIDE_CODE_ALIPAY
+        wechatScheme = appPrefs.getString(TransitContract.KEY_RIDE_CODE_WECHAT_SCHEME, "").orEmpty()
         takeoverHmc = appPrefs.getBoolean(TransitContract.KEY_TAKEOVER_HMC, true)
         mockLocDebug = appPrefs.getBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, false)
         autoCheckUpdate = appPrefs.getBoolean(KEY_AUTO_CHECK_UPDATE, true)
@@ -326,6 +341,9 @@ class MainActivity : ComponentActivity() {
                     enabled = enabled,
                     waitCountdown = waitCountdown,
                     rearCard = rearCard,
+                    rideCode = rideCode,
+                    rideCodeApp = rideCodeApp,
+                    wechatScheme = wechatScheme,
                     takeoverHmc = takeoverHmc,
                     mockLocDebug = mockLocDebug,
                     showcaseIndex = showcaseIndex,
@@ -350,6 +368,18 @@ class MainActivity : ComponentActivity() {
                     onToggleRearCard = { v ->
                         rearCard = v
                         saveAndSync(TransitContract.KEY_REAR_CARD, v)
+                    },
+                    onToggleRideCode = { v ->
+                        rideCode = v
+                        saveAndSync(TransitContract.KEY_RIDE_CODE, v)
+                    },
+                    onSelectRideCodeApp = { v ->
+                        rideCodeApp = v
+                        saveAndSyncString(TransitContract.KEY_RIDE_CODE_APP, v)
+                    },
+                    onSaveWechatScheme = { v ->
+                        wechatScheme = v
+                        saveAndSyncString(TransitContract.KEY_RIDE_CODE_WECHAT_SCHEME, v)
                     },
                     onToggleTakeoverHmc = { v ->
                         takeoverHmc = v
@@ -436,6 +466,8 @@ class MainActivity : ComponentActivity() {
                 .putExtra(TransitContract.KEY_ENABLED, enabled)
                 .putExtra(TransitContract.KEY_WAIT_COUNTDOWN, waitCountdown)
                 .putExtra(TransitContract.KEY_REAR_CARD, rearCard)
+                .putExtra(TransitContract.KEY_RIDE_CODE, rideCode)
+                .putExtra(TransitContract.KEY_RIDE_CODE_APP, rideCodeApp)
                 .putExtra(TransitContract.KEY_TAKEOVER_HMC, takeoverHmc)
                 .putExtra(TransitContract.KEY_MOCK_LOC_DEBUG, mockLocDebug)
         )
@@ -458,7 +490,20 @@ class MainActivity : ComponentActivity() {
 
     private fun saveAndSync(key: String, value: Boolean) {
         appPrefs.edit().putBoolean(key, value).apply()
-        remotePrefs?.edit()?.putBoolean(key, value)?.apply()
+        // Commit (not apply) the remote copy so it is on the service before the broadcast goes
+        // out; otherwise the host process can read a stale value right after the change.
+        remotePrefs?.edit()?.putBoolean(key, value)?.commit()
+        sendBroadcast(
+            Intent(TransitContract.ACTION_AMAP_PROBE)
+                .setPackage(TransitContract.PKG_AMAP)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                .putExtra(key, value)
+        )
+    }
+
+    private fun saveAndSyncString(key: String, value: String) {
+        appPrefs.edit().putString(key, value).apply()
+        remotePrefs?.edit()?.putString(key, value)?.commit()
         sendBroadcast(
             Intent(TransitContract.ACTION_AMAP_PROBE)
                 .setPackage(TransitContract.PKG_AMAP)
@@ -543,7 +588,7 @@ class MainActivity : ComponentActivity() {
         val fwName = runCatching { service?.javaClass?.getMethod("getFrameworkName")?.invoke(service) as? String }.getOrNull().orEmpty()
         val fwVer = runCatching { service?.javaClass?.getMethod("getFrameworkVersion")?.invoke(service) as? String }.getOrNull().orEmpty()
         val generatedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.ROOT).format(Date())
-        val prefsSummary = "enabled=$enabled waitCountdown=$waitCountdown rearCard=$rearCard takeoverHmc=$takeoverHmc mockLocDebug=$mockLocDebug autoCheckUpdate=$autoCheckUpdate lang=${appLanguageTag.ifEmpty { "system" }}"
+        val prefsSummary = "enabled=$enabled waitCountdown=$waitCountdown rearCard=$rearCard rideCode=$rideCode rideCodeApp=$rideCodeApp takeoverHmc=$takeoverHmc mockLocDebug=$mockLocDebug autoCheckUpdate=$autoCheckUpdate lang=${appLanguageTag.ifEmpty { "system" }}"
 
         return DebugReport.buildReport(
             DebugReport.Snapshot(
@@ -672,6 +717,9 @@ private fun TransitSettingsScreen(
     enabled: Boolean,
     waitCountdown: Boolean,
     rearCard: Boolean,
+    rideCode: Boolean,
+    rideCodeApp: String,
+    wechatScheme: String,
     takeoverHmc: Boolean,
     mockLocDebug: Boolean,
     showcaseIndex: Int,
@@ -688,6 +736,9 @@ private fun TransitSettingsScreen(
     onToggleEnabled: (Boolean) -> Unit,
     onToggleWaitCountdown: (Boolean) -> Unit,
     onToggleRearCard: (Boolean) -> Unit,
+    onToggleRideCode: (Boolean) -> Unit,
+    onSelectRideCodeApp: (String) -> Unit,
+    onSaveWechatScheme: (String) -> Unit,
     onToggleTakeoverHmc: (Boolean) -> Unit,
     onToggleMockLocDebug: (Boolean) -> Unit,
     onStepShowcase: (Int) -> Unit,
@@ -702,6 +753,30 @@ private fun TransitSettingsScreen(
     val scrollBehavior = MiuixScrollBehavior()
     var confirmRestart by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var showRideCodeAppDialog by remember { mutableStateOf(false) }
+    var showWechatSchemeDialog by remember { mutableStateOf(false) }
+
+    if (showRideCodeAppDialog) {
+        RideCodeAppPickerDialog(
+            current = rideCodeApp,
+            onDismiss = { showRideCodeAppDialog = false },
+            onSelect = { value ->
+                showRideCodeAppDialog = false
+                onSelectRideCodeApp(value)
+            },
+        )
+    }
+
+    if (showWechatSchemeDialog) {
+        WechatSchemeDialog(
+            current = wechatScheme,
+            onDismiss = { showWechatSchemeDialog = false },
+            onSave = { value ->
+                showWechatSchemeDialog = false
+                onSaveWechatScheme(value)
+            },
+        )
+    }
 
     if (showLanguageDialog) {
         LanguagePickerDialog(
@@ -957,6 +1032,32 @@ private fun TransitSettingsScreen(
                                     checked = rearCard,
                                     onCheckedChange = onToggleRearCard,
                                 )
+                                SwitchPreference(
+                                    title = stringResource(R.string.pref_ride_code),
+                                    summary = stringResource(R.string.pref_ride_code_summary),
+                                    checked = rideCode,
+                                    onCheckedChange = onToggleRideCode,
+                                )
+                                if (rideCode) {
+                                    BasicComponent(
+                                        title = stringResource(R.string.pref_ride_code_app),
+                                        summary = if (rideCodeApp == TransitContract.RIDE_CODE_WECHAT) {
+                                            stringResource(R.string.ride_code_app_wechat)
+                                        } else {
+                                            stringResource(R.string.ride_code_app_alipay)
+                                        },
+                                        onClick = { showRideCodeAppDialog = true },
+                                    )
+                                    if (rideCodeApp == TransitContract.RIDE_CODE_WECHAT) {
+                                        BasicComponent(
+                                            title = stringResource(R.string.pref_ride_code_wechat_scheme),
+                                            summary = wechatScheme.ifEmpty {
+                                                stringResource(R.string.pref_ride_code_wechat_scheme_summary)
+                                            },
+                                            onClick = { showWechatSchemeDialog = true },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -983,7 +1084,7 @@ private fun TransitSettingsScreen(
                 }
             }
 
-            // 5. 13-Step Showcase & Maintenance
+            // 5. 4-Line Preview Showcase & Maintenance
             item(key = "demo") {
                 SmallTitle(text = stringResource(R.string.section_demo))
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -1380,6 +1481,104 @@ private fun LanguagePickerDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(label)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RideCodeAppPickerDialog(
+    current: String,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    val options = listOf(
+        TransitContract.RIDE_CODE_ALIPAY to stringResource(R.string.ride_code_app_alipay),
+        TransitContract.RIDE_CODE_WECHAT to stringResource(R.string.ride_code_app_wechat),
+    )
+    Dialog(onDismissRequest = onDismiss) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.ride_code_picker_title),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                options.forEach { (value, label) ->
+                    val selected = value == current
+                    Button(
+                        onClick = { onSelect(value) },
+                        colors = if (selected) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(label)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WechatSchemeDialog(
+    current: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var text by remember { mutableStateOf(current) }
+    Dialog(onDismissRequest = onDismiss) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.ride_code_wechat_scheme_title),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.pref_ride_code_wechat_scheme_summary),
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    BasicTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            color = MiuixTheme.colorScheme.onSurface,
+                            fontSize = 13.sp,
+                        ),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { onSave("") },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.ride_code_wechat_scheme_clear))
+                    }
+                    Button(
+                        onClick = { onSave(text.trim()) },
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.ride_code_wechat_scheme_save))
                     }
                 }
             }

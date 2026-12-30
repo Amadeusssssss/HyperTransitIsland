@@ -41,6 +41,8 @@ internal object AmapTransitEntity {
         val curStop: String,
         /** The next arrivals at the boarding stop, ColorOS's GaoDePtRealtimeItem shape. */
         val arrivals: JSONArray,
+        /** Still on the walk before this ride (高德 switched the card early): stay on the waiting card. */
+        val approachingWalk: Boolean = false,
     )
 
     /**
@@ -124,16 +126,23 @@ internal object AmapTransitEntity {
         groupRemainDist: Int = -1,
         groupRemainTime: Int = -1,
         altArrivals: JSONArray? = null,
+        /**
+         * Insert a walking leg before capsule [preWalkAt] (a transfer walk 高德 folded into that
+         * ride's `footlength`, with no capsule of its own) and make it the current leg at that
+         * index - the rest of the legs shift one place down. -1 for none.
+         */
+        preWalkAt: Int = -1,
     ): JSONObject {
         val fits = fits(plan, capsules)
         val segs = if (fits) plan!!.optJSONArray("segmentlist") else null
         val bikeInSegs = fits && planIncludesBike(plan)
         val taxiInSegs = fits && planIncludesTaxi(plan)
+        val legsCaps = if (preWalkAt in 0 until capsules.length()) withWalkBefore(capsules, preWalkAt) else capsules
         val navi = JSONArray()
         var ride = 0
-        val n = capsules.length()
+        val n = legsCaps.length()
         for (i in 0 until n) {
-            val c = capsules.optJSONObject(i) ?: continue
+            val c = legsCaps.optJSONObject(i) ?: continue
             val leg = when {
                 walking(c) -> walk(c, segs, ride, i == n - 1, plan, connectSeg = null)
                 cycling(c) -> {
@@ -160,14 +169,23 @@ internal object AmapTransitEntity {
             live(leg, live, fallback, card, exit, plan != null && fits)
             if (altArrivals != null && altArrivals.length() > 0) {
                 leg.put("alternatives", altArrivals)
+                // 候车卡的主显示也走按最近到达排序后的数组，默认时间即最低时间
+                leg.optJSONObject("on_station")
+                    ?.put("waitInfo", JSONObject().put("realTime", altArrivals))
             }
-        } else if (nextArrivals != null && nextArrivals.length() > 0) {
-            // Walk-to-station: attach live arrivals for the upcoming ride so the expanded card can show countdown.
+        } else if ((nextArrivals != null && nextArrivals.length() > 0) ||
+            (altArrivals != null && altArrivals.length() > 0)) {
+            // Walk-to-station (also the walk after a bus transfer): attach the sorted live arrivals
+            // for the upcoming ride so the waiting card and the ride-code gate both see the nearest bus.
+            val waiting = if (altArrivals != null && altArrivals.length() > 0) altArrivals else nextArrivals
             for (k in current + 1 until navi.length()) {
                 val nextLeg = navi.optJSONObject(k) ?: continue
                 if (AmapTransitCard.busOrSubway(nextLeg.optString("transportType"))) {
                     nextLeg.optJSONObject("on_station")
-                        ?.put("waitInfo", JSONObject().put("realTime", nextArrivals))
+                        ?.put("waitInfo", JSONObject().put("realTime", waiting))
+                    if (altArrivals != null && altArrivals.length() > 0) {
+                        nextLeg.put("alternatives", altArrivals)
+                    }
                     break
                 }
             }
@@ -223,6 +241,22 @@ internal object AmapTransitEntity {
     }
 
     // ------------------------------------------------------------------ the legs
+
+    /** [capsules] with a walking capsule inserted before index [at] (a synthetic transfer walk). */
+    private fun withWalkBefore(capsules: JSONArray, at: Int): JSONArray {
+        val out = JSONArray()
+        for (i in 0 until capsules.length()) {
+            if (i == at) {
+                out.put(JSONObject()
+                    .put("capsuleType", "0")
+                    .put("icon", "bus_foot_a")
+                    .put("text", "步行")
+                    .put("subText", ""))
+            }
+            out.put(capsules.opt(i))
+        }
+        return out
+    }
 
     /** The riding capsules, in order (excluding walks, cycling, and taxi). */
     fun rides(capsules: JSONArray?): List<JSONObject> = segmentCapsules(capsules, includeBike = false, includeTaxi = false)

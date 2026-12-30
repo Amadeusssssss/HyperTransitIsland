@@ -7,6 +7,16 @@
         <package android:name="com.autonavi.minimap" />
         <package android:name="com.android.systemui" />
         <package android:name="com.github.zyl6932.HyperMusicCover" />
+        <package android:name="com.eg.android.AlipayGphone" />
+        <package android:name="com.tencent.mm" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="alipays" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="weixin" />
+        </intent>
     </queries>
 
     <application
@@ -32,5 +42,14 @@
                 <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
             </intent-filter>
         </activity>
+
+        <!-- Invisible launch hop for the 微信乘车码 / 支付宝乘车码 card button. -->
+        <activity
+            android:name=".RideCodeGateActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>
