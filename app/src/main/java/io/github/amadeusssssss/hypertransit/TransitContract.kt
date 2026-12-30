@@ -14,6 +14,8 @@ object TransitContract {
     const val ACTION_AMAP_PROBE = "io.github.amadeusssssss.hypertransit.AMAP_PROBE"
     const val ACTION_SYSUI_PROBE = "io.github.amadeusssssss.hypertransit.SYSUI_PROBE"
     const val ACTION_RIDE_EXIT = "io.github.amadeusssssss.hypertransit.RIDE_EXIT"
+    /** The ride-code button was tapped and its page opened (RideCodeGateActivity). */
+    const val ACTION_RIDE_CODE_OPENED = "io.github.amadeusssssss.hypertransit.RIDE_CODE_OPENED"
 
     const val CHANNEL_ID = "ht_transit"
     const val HMC_CHANNEL_ID = "mc_transit"
@@ -29,4 +31,10 @@ object TransitContract {
     const val KEY_TAKEOVER_HMC = "takeover_hmc"
     const val KEY_MOCK_LOC_DEBUG = "mock_loc_debug"
     const val KEY_REAR_CARD = "rear_card"
+    const val KEY_RIDE_CODE = "ride_code"
+    const val KEY_RIDE_CODE_APP = "ride_code_app"
+    const val KEY_RIDE_CODE_WECHAT_SCHEME = "ride_code_wechat_scheme"
+
+    const val RIDE_CODE_ALIPAY = "alipay"
+    const val RIDE_CODE_WECHAT = "wechat"
 }

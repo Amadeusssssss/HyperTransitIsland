@@ -61,10 +61,14 @@ internal object AmapHost {
         val filter = IntentFilter().apply {
             addAction(TransitContract.ACTION_AMAP_PROBE)
             addAction(TransitContract.ACTION_RIDE_EXIT)
+            addAction(TransitContract.ACTION_RIDE_CODE_OPENED)
         }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 when (i.action) {
+                    TransitContract.ACTION_RIDE_CODE_OPENED -> {
+                        AmapTransitShare.onRideCodeOpened()
+                    }
                     TransitContract.ACTION_RIDE_EXIT -> {
                         val why = i.getStringExtra("why") ?: "exit"
                         AmapTransitShare.probe("exited", why)
@@ -87,8 +91,13 @@ internal object AmapHost {
             val takeoverHmc = prefs.getBoolean(TransitContract.KEY_TAKEOVER_HMC, true)
             val mockDebug = prefs.getBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, false)
             val rearCard = prefs.getBoolean(TransitContract.KEY_REAR_CARD, false)
+            val rideCode = prefs.getBoolean(TransitContract.KEY_RIDE_CODE, true)
+            val rideCodeApp = prefs.getString(TransitContract.KEY_RIDE_CODE_APP, TransitContract.RIDE_CODE_ALIPAY)
+                ?: TransitContract.RIDE_CODE_ALIPAY
             AmapTransitIsland.takeoverHmc = takeoverHmc
             AmapTransitIsland.rearCardEnabled = rearCard
+            AmapTransitIsland.rideCodeEnabled = rideCode
+            AmapTransitIsland.rideCodeApp = rideCodeApp
             AmapTransitFocus.waitCountdownInPill = waitCountdown
             AmapMockLocation.setDebugEnabled(mockDebug)
             if (!enabled) AmapTransitShare.setEnabled(false)
@@ -110,6 +119,15 @@ internal object AmapHost {
         }
         if (i.hasExtra(TransitContract.KEY_REAR_CARD)) {
             AmapTransitIsland.rearCardEnabled = i.getBooleanExtra(TransitContract.KEY_REAR_CARD, false)
+        }
+        if (i.hasExtra(TransitContract.KEY_RIDE_CODE)) {
+            AmapTransitIsland.rideCodeEnabled = i.getBooleanExtra(TransitContract.KEY_RIDE_CODE, true)
+            AmapTransitShare.refreshCard()
+        }
+        if (i.hasExtra(TransitContract.KEY_RIDE_CODE_APP)) {
+            AmapTransitIsland.rideCodeApp = i.getStringExtra(TransitContract.KEY_RIDE_CODE_APP)
+                ?: TransitContract.RIDE_CODE_ALIPAY
+            AmapTransitShare.refreshCard()
         }
         val op = i.getStringExtra("transit")
         val out = when (op) {

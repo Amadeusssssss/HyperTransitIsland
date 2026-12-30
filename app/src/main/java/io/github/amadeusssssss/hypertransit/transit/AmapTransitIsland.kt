@@ -1,4 +1,5 @@
 package io.github.amadeusssssss.hypertransit.transit
+import io.github.amadeusssssss.hypertransit.RideCodeGateActivity
 import io.github.amadeusssssss.hypertransit.TransitContract
 import io.github.amadeusssssss.hypertransit.Xp
 import android.app.Notification
@@ -21,6 +22,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Bundle
+import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -48,6 +50,8 @@ import org.json.JSONObject
 internal object AmapTransitIsland {
 
     private const val TAG = "MCAmap: transit island: "
+    // Top-right button of the focus / landmark cards: Alipay's 乘车码 mini app (appId 200011235)
+    // or WeChat's 乘车码 mini program, chosen by the module settings and opened by RideCodeGateActivity.
     /** Beside 高德's walking island, 1236, and clear of its XiaomiUAConnectedDevice's 1237. */
     /** The trip's notification id: the lock screen page answers this island only. */
     const val ID = 1239
@@ -57,6 +61,8 @@ internal object AmapTransitIsland {
 
     @Volatile var takeoverHmc = true
     @Volatile var rearCardEnabled = false
+    @Volatile var rideCodeEnabled = true
+    @Volatile var rideCodeApp = TransitContract.RIDE_CODE_ALIPAY
     private var heldHmc = 0
 
     private const val PIC = "miui.focus.pic_mc_transit"
@@ -147,20 +153,37 @@ internal object AmapTransitIsland {
 
     /**
      * A new milestone floats once where ColorOS reminds strongly (GaoDePtNaviSceneRouter.j's
-     * isStrongRemind - remindType 12 and requestShowPanel): a transfer and an arrival, nothing else.
-     * The end card is not one (showFinalDestCard posts it without).
+     * isStrongRemind - remindType 12 and requestShowPanel): a transfer and an arrival, plus the
+     * trip's end card when 高德 jumps straight to 「已到达」 (it often skips 到站 on the last leg),
+     * so getting off always pops the island once. A 到站 already floated is not repeated by its
+     * following end card.
      */
     private val FLOAT_AT = setOf(AmapTransitCard.ARRIVE_TRANSFER_STATION,
         AmapTransitCard.ARRIVE_LINE_DESTINATION)
+
+    /** Whether [status] should pop the island; [prevKey] the previous `status|kind`; [finalFloated] a 到站 in this trip already popped. */
+    internal fun shouldFloatStatus(status: String, prevKey: String?, finalFloated: Boolean = false): Boolean = when (status) {
+        in FLOAT_AT -> true
+        AmapTransitCard.ARRIVE_FINAL_DESTINATION ->
+            !finalFloated && prevKey?.startsWith(AmapTransitCard.ARRIVE_LINE_DESTINATION + "|") != true
+        else -> false
+    }
 
     private const val CRUISE_AFTER_MS = 6_000L
 
     @Volatile private var posted = false
     @Volatile private var lastStatus: String? = null
     @Volatile private var lastKey: String? = null
+    /** A 到站 already floated in this trip, so the following end card (even after a walk card) stays quiet. */
+    @Volatile private var destFloated = false
     @Volatile private var lastFingerprint: String? = null
     @Volatile private var lastError: String? = null
     @Volatile private var held = 0
+
+    /** Forces the next post to rebuild even if its visual fingerprint would otherwise match. */
+    fun invalidateFingerprint() {
+        lastFingerprint = null
+    }
     /** Tracks how long the current riding stop has been shown so capsule switches to N站后. */
     @Volatile private var rideStopKey = ""
     @Volatile private var rideStopSince = 0L
@@ -331,6 +354,7 @@ internal object AmapTransitIsland {
         turnLarge = null
         lastStatus = null
         lastKey = null
+        destFloated = false
         lastFingerprint = null
         rideStopKey = ""
         rideStopSince = 0L
@@ -441,13 +465,18 @@ internal object AmapTransitIsland {
         // A new milestone floats once and may alert; the same one reposted stays quiet.
         val milestone = c.status + "|" + c.kind != lastStatus
         // Visual-state fingerprint dedup: skip redundant Bitmap draws & Binder IPC on GPS jitter.
-        val fp = (model?.fingerprint()
+            val fp = (model?.fingerprint()
             ?: "${c.kind}|${c.status}|$title|$content|$lineRow|${c.progress}|${trip.current?.remain}") +
-            "|$rearCardEnabled"
+            "|$rearCardEnabled|$rideCodeEnabled|$rideCodeApp"
         if (posted && !milestone && fp == lastFingerprint) return
+        val prevStatus = lastStatus
         lastStatus = c.status + "|" + c.kind
         lastFingerprint = fp
-        val float = milestone && c.status in FLOAT_AT
+        var float = milestone && shouldFloatStatus(c.status, prevStatus, destFloated)
+        if (float) {
+            if (c.status == AmapTransitCard.ARRIVE_LINE_DESTINATION) destFloated = true
+            if (c.status == AmapTransitCard.ARRIVE_FINAL_DESTINATION) destFloated = true
+        }
         val dp = Resources.getSystem().displayMetrics.density
         val icon = when {
             model != null && model.badgeKind != AmapTransitFocus.BadgeKind.LINE ->
@@ -529,6 +558,37 @@ internal object AmapTransitIsland {
                 putParcelable(PIC_FLAG, Icon.createWithBitmap(flag()))
             }
         }
+        val buttonLabel = model?.actionButton?.ifEmpty { c.button } ?: c.button
+        val walkPress = if (buttonLabel.isNotEmpty()) {
+            val launch = (ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: Intent()
+                .setPackage(ctx.packageName))
+                .putExtra(EXTRA_WALK, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            PendingIntent.getActivity(ctx, ID + 1, launch,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        } else null
+        val open = Intent(Intent.ACTION_VIEW,
+            Uri.parse(trip.deepLink.ifEmpty { "amapuri://amap?clearStack=0&keepStack=1" }))
+            .setPackage(ctx.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val tap = PendingIntent.getActivity(ctx, ID, open,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        // Attach dual-mode (day/night) custom focus card RemoteViews alongside template_v2 fallback.
+        var rideTap: PendingIntent? = null
+        var customCards: Pair<RemoteViews, RemoteViews>? = null
+        val rideCodeStyle = AmapTransitFocus.RideCodeApp.of(rideCodeApp)
+        val showRideCode = model != null && rideCodeEnabled &&
+            AmapTransitFocus.rideCodeVisible(trip, c, model)
+        if (model != null) {
+            rideTap = if (showRideCode) rideCodeTap(ctx, rideCodeStyle) else null
+            customCards = runCatching {
+                AmapTransitFocus.buildCards(
+                    model, tap, walkPress, nativeTurnCard, rideTap, showRideCode, rideCodeStyle,
+                )
+            }
+                .onFailure { Xp.log(TAG + "custom focus card skipped: $it") }
+                .getOrNull()
+        }
         val (effectiveTitle, rawEffectiveContent) = model?.let {
             AmapTransitFocus.lockscreenText(it, c.kind)
         } ?: (title to content)
@@ -543,45 +603,26 @@ internal object AmapTransitIsland {
             extras.putString("miui.focus.param.custom", param.toString())
         }
         extras.putBundle("miui.focus.pics", pics)
-        val buttonLabel = model?.actionButton?.ifEmpty { c.button } ?: c.button
-        val walkPress = if (buttonLabel.isNotEmpty()) {
-            val launch = (ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: Intent()
-                .setPackage(ctx.packageName))
-                .putExtra(EXTRA_WALK, true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            val press = PendingIntent.getActivity(ctx, ID + 1, launch,
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        if (walkPress != null) {
             extras.putBundle("miui.focus.actions", Bundle().apply {
-                putParcelable(ACTION_WALK_KEY, Notification.Action.Builder(main, buttonLabel, press).build())
+                putParcelable(ACTION_WALK_KEY, Notification.Action.Builder(main, buttonLabel, walkPress).build())
             })
-            press
-        } else null
-        val open = Intent(Intent.ACTION_VIEW,
-            Uri.parse(trip.deepLink.ifEmpty { "amapuri://amap?clearStack=0&keepStack=1" }))
-            .setPackage(ctx.packageName)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val tap = PendingIntent.getActivity(ctx, ID, open,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        // Attach dual-mode (day/night) custom focus card RemoteViews alongside template_v2 fallback.
-        if (model != null) {
-            runCatching { AmapTransitFocus.buildCards(model, tap, walkPress, nativeTurnCard) }
+        }
+        customCards?.let { (day, night) ->
+            extras.putParcelable("miui.focus.rv", day)
+            extras.putParcelable("miui.focus.rvNight", night)
+            extras.putParcelable("miui.focus.rv.fullAod", night)
+            extras.putParcelable("miui.focus.rv.island.expand", night)
+        }
+        // SubScreenCenter renders the rear display from these two keys; without them it
+        // falls back to SmartAssistant's car_hailing template (the white car card).
+        if (rearCardEnabled && model != null) {
+            runCatching { AmapTransitFocus.buildRearCards(model, tap, walkPress, nativeTurnCard) }
                 .onSuccess { (day, night) ->
-                    extras.putParcelable("miui.focus.rv", day)
-                    extras.putParcelable("miui.focus.rvNight", night)
-                    extras.putParcelable("miui.focus.rv.fullAod", night)
-                    extras.putParcelable("miui.focus.rv.island.expand", night)
+                    extras.putParcelable("miui.rear.rv", day)
+                    extras.putParcelable("miui.rear.rvAOD", night)
                 }
-                .onFailure { Xp.log(TAG + "custom focus card skipped: $it") }
-            // SubScreenCenter renders the rear display from these two keys; without them it
-            // falls back to SmartAssistant's car_hailing template (the white car card).
-            if (rearCardEnabled) {
-                runCatching { AmapTransitFocus.buildRearCards(model, tap, walkPress, nativeTurnCard) }
-                    .onSuccess { (day, night) ->
-                        extras.putParcelable("miui.rear.rv", day)
-                        extras.putParcelable("miui.rear.rvAOD", night)
-                    }
-                    .onFailure { Xp.log(TAG + "custom rear card skipped: $it") }
-            }
+                .onFailure { Xp.log(TAG + "custom rear card skipped: $it") }
         }
         extras.putString(TransitContract.EXTRA_OWNER, TransitContract.OWNER_VALUE)
         AmapTransitDisplay.encode(c.kind, model, param)?.let {
@@ -597,7 +638,7 @@ internal object AmapTransitIsland {
             .setOngoing(true)
             .setOnlyAlertOnce(!milestone)
             .setShowWhen(false)
-            .setTimeoutAfter(timeout(c.status))
+            .setTimeoutAfter(timeout(c.status, showRideCode))
             .setContentIntent(tap)
             .addExtras(extras)
             .build()
@@ -609,9 +650,27 @@ internal object AmapTransitIsland {
         lastKey = key
     }
 
+    /**
+     * Top-right 乘车码 button of the focus / landmark cards, shown by
+     * AmapTransitFocus.rideCodeVisible (metro first/last station, or bus boarding / alighting
+     * window, plus the end card when the ride-code switch is on) when the ride-code switch is on.
+     * Both Alipay and WeChat go through [RideCodeGateActivity]: it opens the target and tells
+     * 高德's process, whose end card then ends the trip instead of clearing on a timer.
+     */
+    private fun rideCodeTap(ctx: Context, app: AmapTransitFocus.RideCodeApp): PendingIntent? {
+        val wechat = app == AmapTransitFocus.RideCodeApp.WECHAT
+        val target = if (wechat) TransitContract.RIDE_CODE_WECHAT else TransitContract.RIDE_CODE_ALIPAY
+        return PendingIntent.getActivity(
+            ctx, ID + if (wechat) 3 else 2,
+            RideCodeGateActivity.intent(target),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
     /** GaoDePtNaviSceneRouter.h, as the notification's own end: AmapTransitShare's backstop. */
-    private fun timeout(status: String): Long = when (status) {
-        AmapTransitCard.ARRIVE_FINAL_DESTINATION -> 30_000L
+    private fun timeout(status: String, holdForRideCode: Boolean = false): Long = when (status) {
+        AmapTransitCard.ARRIVE_FINAL_DESTINATION ->
+            if (holdForRideCode) 30 * 60_000L else 30_000L
         AmapTransitCard.ARRIVE_LINE_DESTINATION -> 15 * 60_000L
         else -> 30 * 60_000L
     }

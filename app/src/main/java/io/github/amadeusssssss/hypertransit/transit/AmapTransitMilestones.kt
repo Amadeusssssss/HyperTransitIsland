@@ -158,6 +158,83 @@ internal class AmapTransitMilestones {
         /** GaoDePtRideCodeDeferBindManager.s: the walk after a subway is held back this long. */
         const val SUBWAY_EXIT_MS = 300_000L
 
+        /** Shorter than this a transfer walk is a same-stop change, not worth a walking card. */
+        const val PRE_WALK_MIN_M = 15.0
+        const val PRE_WALK_MIN_S = 30.0
+
+        /**
+         * Whether the walk before a ride is a real one without a capsule of its own: 高德 folds
+         * it into the ride's `footlength` / `foottime` (黄渠 -> 583: 272 米 / 5 分钟), and switches
+         * its card to the ride while the rider is still on that walk, carrying the vehicle's own
+         * stop count. A walk that already has its own capsule is handled by the capsule.
+         */
+        fun hasEmbeddedPreWalk(prevIsWalk: Boolean, footLen: Double, footTime: Double): Boolean =
+            !prevIsWalk && (footLen >= PRE_WALK_MIN_M || footTime >= PRE_WALK_MIN_S)
+
+        /**
+         * Whether 高德's live data shows the rider at the boarding stop or on board: all the
+         * ride's stops still ahead or its stop name is the boarding stop (waiting there), or the
+         * stop name has moved to the next stop with (nearly) the full count still ahead (boarded).
+         * While it is false the data can still be the vehicle's own position.
+         */
+        fun preWalkSane(total: Int, named: Int, remain: Int): Boolean = when {
+            total <= 0 -> false
+            named >= total -> true
+            remain >= total -> true
+            total >= 4 && named == total - 1 && remain >= total - 1 -> true
+            else -> false
+        }
+
+        /**
+         * Whether the walk before a ride is over: 高德's data is sane ([preWalkSane]), or a
+         * long-past planned walk time ends it so a missing live feed cannot pin the card to the walk.
+         */
+        fun preWalkOver(
+            total: Int,
+            named: Int,
+            remain: Int,
+            elapsedMs: Long,
+            walkMs: Long,
+        ): Boolean = preWalkSane(total, named, remain) || elapsedMs > preWalkDeadlineMs(walkMs)
+
+        /** How long a transfer walk may run before the card moves on: plan time plus slack. */
+        fun preWalkDeadlineMs(walkMs: Long): Long =
+            if (walkMs > 0) walkMs * 2 + 180_000L else 300_000L
+
+        /**
+         * Guards the first stop count of a newly entered ride. In a transfer walk 高德 often
+         * pushes the next ride's card before the walk ends, with a count that is not the rider's
+         * stops left (a residual 「1站」, or the vehicle's own distance to its terminus - 4 of 12
+         * on 黄渠 -> 583 -> 西马庄). Showing that as 「N站后」 makes the island jump ahead and
+         * back once the real sync arrives. With no cruising/arrival tip backing it, start from
+         * the full leg and let the next sync decide.
+         */
+        fun guardInitialRemain(
+            counted: Boolean,
+            total: Int,
+            remain: Int,
+            tipType: Int,
+            stillWalking: Boolean = false,
+        ): Int = when {
+            // 实时位置还在前面的步行换乘段：无论高德给什么计数，都按整段未出发处理，
+            // 直到真正进入这一程（短线 2 站也要保护，所以只要求 total > 0）。
+            stillWalking && total > 0 -> total
+            counted || total < 3 -> remain
+            tipType == 4 || tipType == 8 || tipType == 16 || tipType == 48 -> remain
+            remain < total -> total
+            else -> remain
+        }
+
+        /**
+         * Whether a ride right after a walking leg is still that walk: 高德 often switches its
+         * current capsule to the next ride while the rider is still walking. Until it names a
+         * stop past the boarding stop or gives a real riding tip (4/16/48), a bare tip 8 or -1
+         * is not evidence of having boarded - even for a 2-stop leg.
+         */
+        fun isApproachingAfterWalk(afterWalk: Boolean, named: Int, total: Int, tipType: Int): Boolean =
+            afterWalk && total > 0 && (named <= 0 || named >= total) &&
+                tipType != 4 && tipType != 16 && tipType != 48
+
         /**
          * Resolves remaining stops for the current leg from 高德's four signals without running a
          * stop ahead on subways (where `location.remainStations` can report 1 while the card's
@@ -193,8 +270,11 @@ internal class AmapTransitMilestones {
             }
             var remain = counted ?: if (alreadyCounted || total <= 0) 0 else total
             val atStartByName = validNamed >= total && total >= 3
-            val atStartByPct = total >= 3 && pct in 0.0..0.30
-            if (remain <= 1 && (atStartByName || atStartByPct)) {
+            // 只有进度几乎为 0 才视为仍在起点；0.30 过宽，会把已经开出 2 站的公交拉回整段。
+            val atStartByPct = total >= 3 && pct in 0.0..0.05
+            // 位置仍在起点（站名还是上车站或进度接近 0）时，任何小于整段的站数都不可信：
+            // 换乘步行时高德会把车辆离终点的站数当乘客剩余站数（12 站线路首帧给 4 站）。
+            if (remain < total && (atStartByName || atStartByPct)) {
                 remain = if (validNamed > 1) validNamed else total
             }
             return remain

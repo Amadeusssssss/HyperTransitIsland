@@ -27,6 +27,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -86,6 +88,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import io.github.amadeusssssss.hypertransit.transit.AmapTransitRideSim
 import kotlin.coroutines.resume
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
@@ -117,6 +120,9 @@ class MainActivity : ComponentActivity() {
     private var enabled by mutableStateOf(true)
     private var waitCountdown by mutableStateOf(false)
     private var rearCard by mutableStateOf(false)
+    private var rideCode by mutableStateOf(true)
+    private var rideCodeApp by mutableStateOf(TransitContract.RIDE_CODE_ALIPAY)
+    private var wechatScheme by mutableStateOf("")
     private var takeoverHmc by mutableStateOf(true)
     private var mockLocDebug by mutableStateOf(false)
 
@@ -124,6 +130,10 @@ class MainActivity : ComponentActivity() {
     private var showcaseTotal by mutableIntStateOf(0)
     private var showcaseLabel by mutableStateOf("")
     private var showcaseError by mutableStateOf("")
+    private var rideFrom by mutableStateOf("物资学院路")
+    private var rideTo by mutableStateOf("常营")
+    private var rideInfo by mutableStateOf("")
+    private var rideError by mutableStateOf("")
     private var dumpResult by mutableStateOf("")
 
     private var collectingDebugLog by mutableStateOf(false)
@@ -170,17 +180,23 @@ class MainActivity : ComponentActivity() {
                     val en = prefs.getBoolean(TransitContract.KEY_ENABLED, enabled)
                     val wc = prefs.getBoolean(TransitContract.KEY_WAIT_COUNTDOWN, waitCountdown)
                     val rc = prefs.getBoolean(TransitContract.KEY_REAR_CARD, rearCard)
+                    val rce = prefs.getBoolean(TransitContract.KEY_RIDE_CODE, rideCode)
+                    val rca = prefs.getString(TransitContract.KEY_RIDE_CODE_APP, rideCodeApp) ?: rideCodeApp
                     val th = prefs.getBoolean(TransitContract.KEY_TAKEOVER_HMC, takeoverHmc)
                     val md = prefs.getBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, mockLocDebug)
                     enabled = en
                     waitCountdown = wc
                     rearCard = rc
+                    rideCode = rce
+                    rideCodeApp = rca
                     takeoverHmc = th
                     mockLocDebug = md
                     appPrefs.edit()
                         .putBoolean(TransitContract.KEY_ENABLED, en)
                         .putBoolean(TransitContract.KEY_WAIT_COUNTDOWN, wc)
                         .putBoolean(TransitContract.KEY_REAR_CARD, rc)
+                        .putBoolean(TransitContract.KEY_RIDE_CODE, rce)
+                        .putString(TransitContract.KEY_RIDE_CODE_APP, rca)
                         .putBoolean(TransitContract.KEY_TAKEOVER_HMC, th)
                         .putBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, md)
                         .apply()
@@ -203,6 +219,10 @@ class MainActivity : ComponentActivity() {
         enabled = appPrefs.getBoolean(TransitContract.KEY_ENABLED, true)
         waitCountdown = appPrefs.getBoolean(TransitContract.KEY_WAIT_COUNTDOWN, false)
         rearCard = appPrefs.getBoolean(TransitContract.KEY_REAR_CARD, false)
+        rideCode = appPrefs.getBoolean(TransitContract.KEY_RIDE_CODE, true)
+        rideCodeApp = appPrefs.getString(TransitContract.KEY_RIDE_CODE_APP, TransitContract.RIDE_CODE_ALIPAY)
+            ?: TransitContract.RIDE_CODE_ALIPAY
+        wechatScheme = appPrefs.getString(TransitContract.KEY_RIDE_CODE_WECHAT_SCHEME, "").orEmpty()
         takeoverHmc = appPrefs.getBoolean(TransitContract.KEY_TAKEOVER_HMC, true)
         mockLocDebug = appPrefs.getBoolean(TransitContract.KEY_MOCK_LOC_DEBUG, false)
         autoCheckUpdate = appPrefs.getBoolean(KEY_AUTO_CHECK_UPDATE, true)
@@ -326,12 +346,19 @@ class MainActivity : ComponentActivity() {
                     enabled = enabled,
                     waitCountdown = waitCountdown,
                     rearCard = rearCard,
+                    rideCode = rideCode,
+                    rideCodeApp = rideCodeApp,
+                    wechatScheme = wechatScheme,
                     takeoverHmc = takeoverHmc,
                     mockLocDebug = mockLocDebug,
                     showcaseIndex = showcaseIndex,
                     showcaseTotal = showcaseTotal,
                     showcaseLabel = showcaseLabel,
                     showcaseError = showcaseError,
+                    rideFrom = rideFrom,
+                    rideTo = rideTo,
+                    rideInfo = rideInfo,
+                    rideError = rideError,
                     dumpResult = dumpResult,
                     collectingDebugLog = collectingDebugLog,
                     autoCheckUpdate = autoCheckUpdate,
@@ -351,6 +378,18 @@ class MainActivity : ComponentActivity() {
                         rearCard = v
                         saveAndSync(TransitContract.KEY_REAR_CARD, v)
                     },
+                    onToggleRideCode = { v ->
+                        rideCode = v
+                        saveAndSync(TransitContract.KEY_RIDE_CODE, v)
+                    },
+                    onSelectRideCodeApp = { v ->
+                        rideCodeApp = v
+                        saveAndSyncString(TransitContract.KEY_RIDE_CODE_APP, v)
+                    },
+                    onSaveWechatScheme = { v ->
+                        wechatScheme = v
+                        saveAndSyncString(TransitContract.KEY_RIDE_CODE_WECHAT_SCHEME, v)
+                    },
                     onToggleTakeoverHmc = { v ->
                         takeoverHmc = v
                         saveAndSync(TransitContract.KEY_TAKEOVER_HMC, v)
@@ -361,6 +400,13 @@ class MainActivity : ComponentActivity() {
                     },
                     onStepShowcase = { delta -> stepShowcase(delta) },
                     onStopShowcase = { stopShowcase() },
+                    onRideFromChange = { rideFrom = it },
+                    onRideToChange = { rideTo = it },
+                    onSetRideRoute = { setRideRoute(rideFrom, rideTo) },
+                    onQuickRide = { from, to, line -> setRideRoute(from, to, line) },
+                    onWaitRide = { waitRideBus(3) },
+                    onStepRide = { stepRide(it) },
+                    onStopRide = { stopRide() },
                     onDumpCapture = { dumpCapture() },
                     onExportDebugLog = {
                         if (!collectingDebugLog) {
@@ -436,6 +482,8 @@ class MainActivity : ComponentActivity() {
                 .putExtra(TransitContract.KEY_ENABLED, enabled)
                 .putExtra(TransitContract.KEY_WAIT_COUNTDOWN, waitCountdown)
                 .putExtra(TransitContract.KEY_REAR_CARD, rearCard)
+                .putExtra(TransitContract.KEY_RIDE_CODE, rideCode)
+                .putExtra(TransitContract.KEY_RIDE_CODE_APP, rideCodeApp)
                 .putExtra(TransitContract.KEY_TAKEOVER_HMC, takeoverHmc)
                 .putExtra(TransitContract.KEY_MOCK_LOC_DEBUG, mockLocDebug)
         )
@@ -458,7 +506,20 @@ class MainActivity : ComponentActivity() {
 
     private fun saveAndSync(key: String, value: Boolean) {
         appPrefs.edit().putBoolean(key, value).apply()
-        remotePrefs?.edit()?.putBoolean(key, value)?.apply()
+        // Commit (not apply) the remote copy so it is on the service before the broadcast goes
+        // out; otherwise the host process can read a stale value right after the change.
+        remotePrefs?.edit()?.putBoolean(key, value)?.commit()
+        sendBroadcast(
+            Intent(TransitContract.ACTION_AMAP_PROBE)
+                .setPackage(TransitContract.PKG_AMAP)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                .putExtra(key, value)
+        )
+    }
+
+    private fun saveAndSyncString(key: String, value: String) {
+        appPrefs.edit().putString(key, value).apply()
+        remotePrefs?.edit()?.putString(key, value)?.commit()
         sendBroadcast(
             Intent(TransitContract.ACTION_AMAP_PROBE)
                 .setPackage(TransitContract.PKG_AMAP)
@@ -543,7 +604,7 @@ class MainActivity : ComponentActivity() {
         val fwName = runCatching { service?.javaClass?.getMethod("getFrameworkName")?.invoke(service) as? String }.getOrNull().orEmpty()
         val fwVer = runCatching { service?.javaClass?.getMethod("getFrameworkVersion")?.invoke(service) as? String }.getOrNull().orEmpty()
         val generatedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.ROOT).format(Date())
-        val prefsSummary = "enabled=$enabled waitCountdown=$waitCountdown rearCard=$rearCard takeoverHmc=$takeoverHmc mockLocDebug=$mockLocDebug autoCheckUpdate=$autoCheckUpdate lang=${appLanguageTag.ifEmpty { "system" }}"
+        val prefsSummary = "enabled=$enabled waitCountdown=$waitCountdown rearCard=$rearCard rideCode=$rideCode rideCodeApp=$rideCodeApp takeoverHmc=$takeoverHmc mockLocDebug=$mockLocDebug autoCheckUpdate=$autoCheckUpdate lang=${appLanguageTag.ifEmpty { "system" }}"
 
         return DebugReport.buildReport(
             DebugReport.Snapshot(
@@ -597,6 +658,39 @@ class MainActivity : ComponentActivity() {
         showcaseIndex = -1
         showcaseLabel = ""
         showcaseError = ""
+        sendAmapProbe("end", "") {}
+    }
+
+    private fun setRideRoute(from: String, to: String, lineHint: String = "") {
+        sendAmapProbe("ride", "set|$from|$to|$lineHint") { result ->
+            if (result.startsWith("ride|")) {
+                rideInfo = result
+                rideError = ""
+            } else {
+                rideError = getString(R.string.showcase_unreached)
+            }
+        }
+    }
+
+    private fun waitRideBus(minutes: Int = 3) {
+        rideError = ""
+        sendAmapProbe("ride", "wait|$minutes") {}
+    }
+
+    private fun stepRide(delta: Int) {
+        sendAmapProbe("ride", "step|$delta") { result ->
+            if (result.startsWith("ride|")) {
+                rideInfo = result
+                rideError = ""
+            } else {
+                rideError = getString(R.string.showcase_unreached)
+            }
+        }
+    }
+
+    private fun stopRide() {
+        rideInfo = ""
+        rideError = ""
         sendAmapProbe("end", "") {}
     }
 
@@ -672,12 +766,19 @@ private fun TransitSettingsScreen(
     enabled: Boolean,
     waitCountdown: Boolean,
     rearCard: Boolean,
+    rideCode: Boolean,
+    rideCodeApp: String,
+    wechatScheme: String,
     takeoverHmc: Boolean,
     mockLocDebug: Boolean,
     showcaseIndex: Int,
     showcaseTotal: Int,
     showcaseLabel: String,
     showcaseError: String,
+    rideFrom: String,
+    rideTo: String,
+    rideInfo: String,
+    rideError: String,
     dumpResult: String,
     collectingDebugLog: Boolean,
     autoCheckUpdate: Boolean,
@@ -688,10 +789,20 @@ private fun TransitSettingsScreen(
     onToggleEnabled: (Boolean) -> Unit,
     onToggleWaitCountdown: (Boolean) -> Unit,
     onToggleRearCard: (Boolean) -> Unit,
+    onToggleRideCode: (Boolean) -> Unit,
+    onSelectRideCodeApp: (String) -> Unit,
+    onSaveWechatScheme: (String) -> Unit,
     onToggleTakeoverHmc: (Boolean) -> Unit,
     onToggleMockLocDebug: (Boolean) -> Unit,
     onStepShowcase: (Int) -> Unit,
     onStopShowcase: () -> Unit,
+    onRideFromChange: (String) -> Unit,
+    onRideToChange: (String) -> Unit,
+    onSetRideRoute: () -> Unit,
+    onQuickRide: (String, String, String) -> Unit,
+    onWaitRide: () -> Unit,
+    onStepRide: (Int) -> Unit,
+    onStopRide: () -> Unit,
     onDumpCapture: () -> Unit,
     onExportDebugLog: () -> Unit,
     onOpenReleases: () -> Unit,
@@ -702,6 +813,30 @@ private fun TransitSettingsScreen(
     val scrollBehavior = MiuixScrollBehavior()
     var confirmRestart by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var showRideCodeAppDialog by remember { mutableStateOf(false) }
+    var showWechatSchemeDialog by remember { mutableStateOf(false) }
+
+    if (showRideCodeAppDialog) {
+        RideCodeAppPickerDialog(
+            current = rideCodeApp,
+            onDismiss = { showRideCodeAppDialog = false },
+            onSelect = { value ->
+                showRideCodeAppDialog = false
+                onSelectRideCodeApp(value)
+            },
+        )
+    }
+
+    if (showWechatSchemeDialog) {
+        WechatSchemeDialog(
+            current = wechatScheme,
+            onDismiss = { showWechatSchemeDialog = false },
+            onSave = { value ->
+                showWechatSchemeDialog = false
+                onSaveWechatScheme(value)
+            },
+        )
+    }
 
     if (showLanguageDialog) {
         LanguagePickerDialog(
@@ -957,6 +1092,32 @@ private fun TransitSettingsScreen(
                                     checked = rearCard,
                                     onCheckedChange = onToggleRearCard,
                                 )
+                                SwitchPreference(
+                                    title = stringResource(R.string.pref_ride_code),
+                                    summary = stringResource(R.string.pref_ride_code_summary),
+                                    checked = rideCode,
+                                    onCheckedChange = onToggleRideCode,
+                                )
+                                if (rideCode) {
+                                    BasicComponent(
+                                        title = stringResource(R.string.pref_ride_code_app),
+                                        summary = if (rideCodeApp == TransitContract.RIDE_CODE_WECHAT) {
+                                            stringResource(R.string.ride_code_app_wechat)
+                                        } else {
+                                            stringResource(R.string.ride_code_app_alipay)
+                                        },
+                                        onClick = { showRideCodeAppDialog = true },
+                                    )
+                                    if (rideCodeApp == TransitContract.RIDE_CODE_WECHAT) {
+                                        BasicComponent(
+                                            title = stringResource(R.string.pref_ride_code_wechat_scheme),
+                                            summary = wechatScheme.ifEmpty {
+                                                stringResource(R.string.pref_ride_code_wechat_scheme_summary)
+                                            },
+                                            onClick = { showWechatSchemeDialog = true },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -983,7 +1144,7 @@ private fun TransitSettingsScreen(
                 }
             }
 
-            // 5. 13-Step Showcase & Maintenance
+            // 5. 4-Line Preview Showcase & Maintenance
             item(key = "demo") {
                 SmallTitle(text = stringResource(R.string.section_demo))
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -1047,6 +1208,158 @@ private fun TransitSettingsScreen(
                                 ) {
                                     Text(stringResource(R.string.btn_stop_demo))
                                 }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        BasicComponent(
+                            title = stringResource(R.string.ride_sim_title),
+                            summary = stringResource(R.string.ride_sim_summary),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                BasicTextField(
+                                    value = rideFrom,
+                                    onValueChange = onRideFromChange,
+                                    singleLine = true,
+                                    textStyle = androidx.compose.ui.text.TextStyle(
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                        fontSize = 14.sp,
+                                    ),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                BasicTextField(
+                                    value = rideTo,
+                                    onValueChange = onRideToChange,
+                                    singleLine = true,
+                                    textStyle = androidx.compose.ui.text.TextStyle(
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                        fontSize = 14.sp,
+                                    ),
+                                )
+                            }
+                            Button(
+                                onClick = onSetRideRoute,
+                                colors = ButtonDefaults.buttonColorsPrimary(),
+                                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            ) {
+                                Text(stringResource(R.string.btn_ride_apply))
+                            }
+                        }
+                        val rp = rideInfo.split("|")
+                        val rActive = rp.size >= 6 && rp[0] == "ride" && rp[3].isNotEmpty()
+                        val rStops = if (rActive) rp[3].split(",") else emptyList()
+                        val rIdx = if (rActive) (rp[4].toIntOrNull() ?: 0) else 0
+                        val rSummary = if (rideError.isNotEmpty()) rideError else when {
+                            rActive && rIdx < rStops.size - 1 -> stringResource(
+                                R.string.ride_sim_status, rp[1], rp[2], rp[5],
+                                rStops.getOrNull(rIdx + 1).orEmpty(), rStops.size - 1 - rIdx,
+                            )
+                            rActive -> stringResource(R.string.ride_sim_arrived, rp[1], rp[2], rp[5])
+                            else -> stringResource(R.string.ride_sim_idle)
+                        }
+                        val rEta = if (rActive && rideError.isEmpty()) rp.getOrNull(7).orEmpty() else ""
+                        Text(
+                            text = if (rEta.isNotEmpty()) "$rSummary · 预计 $rEta" else rSummary,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AmapTransitRideSim.quickLines().forEach { q ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            MiuixTheme.colorScheme.onSurface.copy(
+                                                alpha = if (q.bus) 0.13f else 0.06f,
+                                            ),
+                                        )
+                                        .clickable { onQuickRide(q.from, q.to, q.name) }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        text = q.name,
+                                        fontSize = 11.sp,
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                            if (rActive && rp.getOrNull(6) == "bus") {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.16f))
+                                        .clickable { onWaitRide() }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.ride_sim_wait_btn),
+                                        fontSize = 11.sp,
+                                        color = MiuixTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Button(
+                                onClick = { onStepRide(-1) },
+                                enabled = rActive && rIdx > 0,
+                                modifier = Modifier.weight(1f),
+                                insideMargin = PaddingValues(vertical = 8.dp),
+                            ) {
+                                Text(stringResource(R.string.btn_ride_prev))
+                            }
+                            Button(
+                                onClick = { onStepRide(1) },
+                                enabled = rActive && rIdx < rStops.size - 1,
+                                colors = ButtonDefaults.buttonColorsPrimary(),
+                                modifier = Modifier.weight(1f),
+                                insideMargin = PaddingValues(vertical = 8.dp),
+                            ) {
+                                Text(stringResource(R.string.btn_ride_next))
+                            }
+                            Button(
+                                onClick = onStopRide,
+                                enabled = rActive,
+                                modifier = Modifier.weight(1f),
+                                insideMargin = PaddingValues(vertical = 8.dp),
+                            ) {
+                                Text(stringResource(R.string.btn_ride_stop))
                             }
                         }
                         BasicComponent(
@@ -1380,6 +1693,104 @@ private fun LanguagePickerDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(label)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RideCodeAppPickerDialog(
+    current: String,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    val options = listOf(
+        TransitContract.RIDE_CODE_ALIPAY to stringResource(R.string.ride_code_app_alipay),
+        TransitContract.RIDE_CODE_WECHAT to stringResource(R.string.ride_code_app_wechat),
+    )
+    Dialog(onDismissRequest = onDismiss) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.ride_code_picker_title),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                options.forEach { (value, label) ->
+                    val selected = value == current
+                    Button(
+                        onClick = { onSelect(value) },
+                        colors = if (selected) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(label)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WechatSchemeDialog(
+    current: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var text by remember { mutableStateOf(current) }
+    Dialog(onDismissRequest = onDismiss) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.ride_code_wechat_scheme_title),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.pref_ride_code_wechat_scheme_summary),
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    BasicTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            color = MiuixTheme.colorScheme.onSurface,
+                            fontSize = 13.sp,
+                        ),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { onSave("") },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.ride_code_wechat_scheme_clear))
+                    }
+                    Button(
+                        onClick = { onSave(text.trim()) },
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.ride_code_wechat_scheme_save))
                     }
                 }
             }

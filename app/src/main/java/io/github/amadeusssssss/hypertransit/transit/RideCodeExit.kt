@@ -98,9 +98,10 @@ internal object RideCodeExit {
     private fun front(top: ComponentName?) {
         if (top == null || top == lastTop) return
         lastTop = top
-        val rideCode = when (top.packageName) {
-            ALIPAY -> true
-            WECHAT -> top.className.startsWith(WECHAT_MINI)
+        val rideCode = when {
+            top.packageName == ALIPAY -> true
+            // 兼容小米/厂商双开微信（分身可能与主包同名但位于不同用户空间，或带后缀包名）
+            top.packageName.startsWith(WECHAT) -> top.className.startsWith(WECHAT_MINI)
             else -> top.flattenToString() in PAGES
         }
         if (rideCode) tell("code", "ride code: " + top.flattenToShortString())
